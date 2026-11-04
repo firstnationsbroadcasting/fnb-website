@@ -53,3 +53,10 @@ html{overflow-x:clip}.page-content>div>section.services-section{width:100vw;max-
 @media(max-width:620px){.sc-component--grid>.sc-component__children>.sc-component,.sc-component--service-grid>.sc-component__children>.sc-component{grid-column:span 12}}
 .sc-component--campaign-card{min-width:0;padding:1.25rem 0}.sc-component--campaign-card>.sc-component__content,.sc-component--campaign-card>.sc-component__children{width:100%;margin:0}.sc-component--campaign-card>.sc-component__children>.sc-component{margin:1.5rem 0 0}
 .sc-component--campaign-card .sc-component__content>article,.sc-component--service-grid .sc-component--service-card .sc-component__content>article{margin:0}
+.sc-component--grid>.sc-component__children{align-items:center}
+.sc-youtube__layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:clamp(1rem,2vw,2rem)}.sc-youtube__layout--text-center{grid-template-columns:minmax(0,1fr)}.sc-youtube__side-text{min-width:0}.sc-component--youtube-text-center{width:100vw;max-width:none;margin-inline:calc(50% - 50vw);padding-inline:0}.sc-component--youtube-text-center>.sc-component__content{width:min(100%,var(--max));margin-inline:auto;padding-inline:clamp(1.25rem,5vw,5rem)}.sc-component--youtube-text-center>.sc-youtube__layout{width:100%;margin:0}.sc-component--youtube-text-center .sc-youtube__side-text{width:min(100%,var(--max));margin:0 auto;padding:clamp(1.5rem,4vw,3rem) clamp(1.25rem,5vw,5rem);text-align:center}.sc-component--youtube-text-center .sc-youtube__player{width:100%;margin:0}
+@media(max-width:900px){.sc-youtube__layout{grid-template-columns:minmax(0,1fr)}}
+
+/* Give the podcast studio photo more of the desktop content width. */
+@media(min-width:761px){.social-studio{grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:clamp(2rem,4vw,4rem)}.social-studio>img{max-height:680px}}
+@media(max-width:760px){.social-studio{grid-template-columns:minmax(0,1fr)}.social-studio>img{max-height:none}}

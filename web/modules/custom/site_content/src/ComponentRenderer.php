@@ -82,8 +82,18 @@ final class ComponentRenderer {
     }
 
     $after_content = [];
+    $side_content = [];
     $youtube_url = NULL;
+    $text_position = 'left';
     if ($component->bundle() === 'site_youtube') {
+      if ($component->hasField('field_yt_side_text') && !$component->get('field_yt_side_text')->isEmpty()) {
+        $item = $component->get('field_yt_side_text')->first();
+        $side_content = ['#type' => 'processed_text', '#text' => $item->value, '#format' => $item->format, '#langcode' => $component->language()->getId()];
+      }
+      if ($component->hasField('field_yt_text_position') && !$component->get('field_yt_text_position')->isEmpty()) {
+        $candidate = $component->get('field_yt_text_position')->value;
+        if (in_array($candidate, ['left', 'right', 'center'], TRUE)) $text_position = $candidate;
+      }
       foreach (['field_yt_above' => 'above', 'field_yt_below' => 'below'] as $field_name => $position) {
         if ($component->hasField($field_name) && !$component->get($field_name)->isEmpty()) {
           $item = $component->get($field_name)->first();
@@ -122,6 +132,8 @@ final class ComponentRenderer {
       '#theme' => 'site_content_component',
       '#content' => $content,
       '#after_content' => $after_content,
+      '#side_content' => $side_content,
+      '#text_position' => $text_position,
       '#components' => $children,
       '#layout' => $layout,
       '#width' => $width,

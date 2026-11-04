@@ -6,7 +6,8 @@ The `background-*.webp` files are locally optimized copies of public section bac
 | --- | --- |
 | `background-live-tv.webp` | Home — First Nations TV and Tourism TV |
 | `background-radio-profile.webp` | Home — First Nations Radio / broadcaster profile |
-| `background-digital-studio.webp` | Home — digital podcast studio |
+| `background-digital-studio-live.webp` | Home — digital podcast studio background (retrieved 5 November 2026) |
+| `podcast-studio-live.webp` | Home — podcast studio photo in editable section content |
 | `background-online-safety.webp` | Home — online safety podcasts |
 | `background-radio-app.webp` | Home — First Nations Radio mobile app |
 | `background-xstream-app.webp` | Home — Darwin XStream mobile app |

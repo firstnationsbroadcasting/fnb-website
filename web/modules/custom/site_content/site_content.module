@@ -45,7 +45,7 @@ function site_content_form_alter(array &$form, \Drupal\Core\Form\FormStateInterf
   if (!$form_object || !method_exists($form_object, 'getEntity')) return;
   $entity = $form_object->getEntity();
   if (!$entity instanceof BlockContentInterface || !in_array($entity->bundle(), ['site_component', 'site_youtube'], TRUE)) return;
-  $fields = $entity->bundle() === 'site_youtube' ? ['field_yt_above', 'field_yt_below'] : ['field_sc_content'];
+  $fields = $entity->bundle() === 'site_youtube' ? ['field_yt_side_text', 'field_yt_above', 'field_yt_below'] : ['field_sc_content'];
   foreach ($fields as $field_name) {
     if (!$entity->hasField($field_name) || !$entity->get($field_name)->isEmpty()) continue;
     if (isset($form[$field_name]['widget'][0]['format']['format']['#options']['fnb_editorial'])) {
@@ -79,7 +79,7 @@ function site_content_node_access(\Drupal\node\NodeInterface $node, $operation, 
 function site_content_theme($existing, $type, $theme, $path): array {
   return [
     'site_content_component' => [
-      'variables' => ['content' => [], 'after_content' => [], 'components' => [], 'layout' => 'default', 'width' => '100', 'youtube_url' => NULL, 'background_url' => NULL, 'label' => '', 'edit_url' => NULL, 'chrome' => NULL, 'logged_in' => FALSE],
+      'variables' => ['content' => [], 'after_content' => [], 'side_content' => [], 'text_position' => 'left', 'components' => [], 'layout' => 'default', 'width' => '100', 'youtube_url' => NULL, 'background_url' => NULL, 'label' => '', 'edit_url' => NULL, 'chrome' => NULL, 'logged_in' => FALSE],
       'template' => 'site-content-component',
       'path' => \Drupal::service('extension.list.module')->getPath('site_content') . '/templates',
     ],

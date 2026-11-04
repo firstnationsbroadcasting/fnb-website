@@ -13,9 +13,19 @@
     {% if edit_url %}{{ include('@site_content/site-edit-pencil.html.twig', {url: edit_url, label: 'Edit site-wide footer', extra_class: 'sc-edit-sitewide sc-edit-sitewide--footer'}) }}{% endif %}
   </footer>
 {% else %}
-  <div class="sc-component sc-component--{{ layout|clean_class }} sc-component--width-{{ width|e('html_attr') }}{% if background_url %} sc-component--has-background{% endif %}"{% if background_url %} style="--sc-background-image: url('{{ background_url|e('html_attr') }}')"{% endif %}>
+  <div class="sc-component sc-component--{{ layout|clean_class }} sc-component--width-{{ width|e('html_attr') }}{% if youtube_url and side_content %} sc-component--youtube-text-{{ text_position|clean_class }}{% endif %}{% if background_url %} sc-component--has-background{% endif %}"{% if background_url %} style="--sc-background-image: url('{{ background_url|e('html_attr') }}')"{% endif %}>
     {% if content %}<div class="sc-component__content">{{ content }}</div>{% endif %}
-    {% if youtube_url %}<div class="sc-youtube__player"><iframe src="{{ youtube_url }}" title="{{ label|e }}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>{% endif %}
+    {% if youtube_url %}
+      {% if side_content %}
+        <div class="sc-youtube__layout sc-youtube__layout--text-{{ text_position|clean_class }}">
+          {% if text_position != 'right' %}<div class="sc-youtube__side-text">{{ side_content }}</div>{% endif %}
+          <div class="sc-youtube__player"><iframe src="{{ youtube_url }}" title="{{ label|e }}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+          {% if text_position == 'right' %}<div class="sc-youtube__side-text">{{ side_content }}</div>{% endif %}
+        </div>
+      {% else %}
+        <div class="sc-youtube__player"><iframe src="{{ youtube_url }}" title="{{ label|e }}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+      {% endif %}
+    {% endif %}
     {% if after_content %}<div class="sc-component__after-content">{{ after_content }}</div>{% endif %}
     {% if components %}<div class="sc-component__children">{{ components }}</div>{% endif %}
     {% if edit_url %}{{ include('@site_content/site-edit-pencil.html.twig', {url: edit_url, label: label, extra_class: layout == 'container' ? 'sc-edit-parent' : ''}) }}{% endif %}
