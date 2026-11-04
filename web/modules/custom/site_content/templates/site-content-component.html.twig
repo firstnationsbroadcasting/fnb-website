@@ -1,0 +1,23 @@
+{% if chrome == 'header' %}
+  <header class="site-header">
+    <button class="menu-toggle" aria-expanded="false" aria-controls="main-nav">Menu</button>
+    {{ content }}
+    {% if components %}<div class="site-chrome__children">{{ components }}</div>{% endif %}
+    {% if edit_url %}{{ include('@site_content/site-edit-pencil.html.twig', {url: edit_url, label: 'Edit site-wide header', extra_class: 'sc-edit-sitewide sc-edit-sitewide--header'}) }}{% endif %}
+  </header>
+{% elseif chrome == 'footer' %}
+  <footer class="site-footer">
+    {{ content }}
+    {% if components %}<div class="site-chrome__children">{{ components }}</div>{% endif %}
+    <div class="footer-bottom"><p class="copyright">First Nations Broadcasting © 2024</p><nav class="footer-auth" aria-label="Account">{% if logged_in %}<a href="{{ path('user.logout') }}">Logout</a>{% else %}<a href="{{ path('user.login') }}">Login</a>{% endif %}</nav></div>
+    {% if edit_url %}{{ include('@site_content/site-edit-pencil.html.twig', {url: edit_url, label: 'Edit site-wide footer', extra_class: 'sc-edit-sitewide sc-edit-sitewide--footer'}) }}{% endif %}
+  </footer>
+{% else %}
+  <div class="sc-component sc-component--{{ layout|clean_class }} sc-component--width-{{ width|e('html_attr') }}{% if background_url %} sc-component--has-background{% endif %}"{% if background_url %} style="--sc-background-image: url('{{ background_url|e('html_attr') }}')"{% endif %}>
+    {% if content %}<div class="sc-component__content">{{ content }}</div>{% endif %}
+    {% if youtube_url %}<div class="sc-youtube__player"><iframe src="{{ youtube_url }}" title="{{ label|e }}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>{% endif %}
+    {% if after_content %}<div class="sc-component__after-content">{{ after_content }}</div>{% endif %}
+    {% if components %}<div class="sc-component__children">{{ components }}</div>{% endif %}
+    {% if edit_url %}{{ include('@site_content/site-edit-pencil.html.twig', {url: edit_url, label: label, extra_class: layout == 'container' ? 'sc-edit-parent' : ''}) }}{% endif %}
+  </div>
+{% endif %}

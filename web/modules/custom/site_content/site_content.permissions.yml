@@ -1,0 +1,6 @@
+preview site drafts:
+  title: 'Preview saved site drafts'
+  description: 'View draft revisions of content the user can edit.'
+publish site static site:
+  title: 'Export and publish the static website'
+  restrict access: true

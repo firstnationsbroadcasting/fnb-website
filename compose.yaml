@@ -1,0 +1,82 @@
+services:
+  db:
+    image: mariadb:11.4.13@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
+    environment:
+      MARIADB_DATABASE: site
+      MARIADB_USER: site
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Run startup-site.sh first}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Run startup-site.sh first}
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    restart: unless-stopped
+  app:
+    image: ${COMPOSE_PROJECT_NAME:?}:local
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      DB_HOST: db
+      DB_NAME: site
+      DB_USER: site
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      DRUPAL_HASH_SALT: ${DRUPAL_HASH_SALT:?}
+      DRUPAL_TRUSTED_HOSTS: ${DRUPAL_TRUSTED_HOSTS:?}
+      DRUPAL_PRIVATE_PATH: /var/drupal/private
+    ports:
+      - "127.0.0.1:${SITE_HTTP_PORT:-8080}:8080"
+    volumes:
+      - public:/app/web/sites/default/files
+      - private:/var/drupal/private
+      - publishing:/var/site-publish
+      - ./config/static-publish.yml:/app/config/static-publish.yml:ro
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://localhost:8080/healthz.php]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+  publisher:
+    image: ${COMPOSE_PROJECT_NAME:?}:local
+    command: [sh, /app/scripts/static-publish-worker]
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      DB_HOST: db
+      DB_NAME: site
+      DB_USER: site
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      DRUPAL_HASH_SALT: ${DRUPAL_HASH_SALT:?}
+      DRUPAL_TRUSTED_HOSTS: ${DRUPAL_TRUSTED_HOSTS:?}
+      DRUPAL_PRIVATE_PATH: /var/drupal/private
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+    volumes:
+      - public:/app/web/sites/default/files
+      - private:/var/drupal/private
+      - publishing:/var/site-publish
+      - ./config/static-publish.yml:/app/config/static-publish.yml:ro
+    restart: unless-stopped
+
+volumes:
+  database:
+    labels:
+      io.site.site-root: ${SITE_SITE_ROOT:?}
+  public:
+    labels:
+      io.site.site-root: ${SITE_SITE_ROOT:?}
+  private:
+    labels:
+      io.site.site-root: ${SITE_SITE_ROOT:?}
+  publishing:
+    labels:
+      io.site.site-root: ${SITE_SITE_ROOT:?}

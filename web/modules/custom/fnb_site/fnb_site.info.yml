@@ -1,0 +1,8 @@
+name: FNB Site
+type: module
+description: 'First Nations Broadcasting page bundles and initial editorial content.'
+core_version_requirement: ^11
+dependencies:
+  - drupal:node
+  - drupal:path_alias
+  - drupal:block

@@ -1,0 +1,39 @@
+fnb_site.settings:
+  type: config_object
+  label: 'FNB live stream settings'
+  mapping:
+    radio:
+      type: mapping
+      label: 'Radio stream URLs'
+      mapping:
+        first_nations_radio:
+          type: string
+          label: 'First Nations Radio stream URL'
+        first_nations_radio_national:
+          type: string
+          label: 'First Nations Radio National stream URL'
+        first_nations_digital:
+          type: string
+          label: 'First Nations Digital stream URL'
+        palmerston_fm:
+          type: string
+          label: 'Palmerston FM 88 stream URL'
+        darwin_fm:
+          type: string
+          label: 'Darwin FM 91.5 stream URL'
+    television:
+      type: mapping
+      label: 'Television stream URLs'
+      mapping:
+        first_nations_tv:
+          type: string
+          label: 'First Nations TV stream URL'
+        darwin_tv:
+          type: string
+          label: 'Darwin TV Channel 41 stream URL'
+        tourism_tv:
+          type: string
+          label: 'Tourism TV stream URL'
+        business_tv:
+          type: string
+          label: 'Business TV stream URL'

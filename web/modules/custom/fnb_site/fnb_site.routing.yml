@@ -1,0 +1,7 @@
+fnb_site.stream_settings:
+  path: '/admin/config/media/fnb-streams'
+  defaults:
+    _form: '\Drupal\fnb_site\Form\FnbStreamsSettingsForm'
+    _title: 'FNB live stream players'
+  requirements:
+    _permission: 'administer site configuration'

@@ -1,0 +1,5 @@
+.sc-reference-actions{display:inline-flex;align-items:center;gap:.5rem;flex-wrap:nowrap;min-width:max-content}
+.sc-reference-actions .button{margin:0;flex:none;white-space:nowrap}
+.sc-reference-actions .sc-reference-edit-link[hidden]{display:none}
+.sc-reference-editor input.form-autocomplete{width:100%;min-width:0;max-width:100%}
+.sc-reference-actions .button{padding:.5rem .75rem;font-size:.875rem;min-height:2.5rem}

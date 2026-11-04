@@ -1,0 +1,5 @@
+{
+  "core_version": "11.4.11",
+  "base_image": "drupal:11.4.11-apache@sha256:a418c4cd3941f2a31de8659a2a3da9657a29a1a871b078885b090cd482ce0764",
+  "composer_lock_sha256": "6cd7bef7a2224324965738e6a72ef5e07b79c473ee98414b4d739a02893a9c4e"
+}

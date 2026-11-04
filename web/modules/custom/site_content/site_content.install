@@ -1,0 +1,635 @@
+<?php
+
+use Drupal\block_content\Entity\BlockContent;
+use Drupal\block_content\Entity\BlockContentType;
+use Drupal\editor\Entity\Editor;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\filter\Entity\FilterFormat;
+use Drupal\user\Entity\Role;
+use Drupal\workflows\Entity\Workflow;
+
+/**
+ * Implements hook_install().
+ *
+ * Creates a single reusable content-block vocabulary and imports the existing
+ * pages into a Page -> parent block -> nested component structure.
+ */
+function site_content_install(): void {
+  site_content_install_schema();
+  site_content_install_workflow();
+  site_content_install_fields();
+  site_content_install_editor();
+  site_content_install_role();
+  site_content_import_existing_pages();
+  site_content_normalize_homepage_components();
+  site_content_install_shared_chrome();
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+function site_content_install_schema(): void {
+  if (!BlockContentType::load('site_component')) {
+    BlockContentType::create([
+      'id' => 'site_component',
+      'label' => 'Site component',
+      'revision' => TRUE,
+      'description' => 'Reusable content block with optional background image and nested components.',
+    ])->save();
+  }
+  if (!BlockContentType::load('site_youtube')) {
+    BlockContentType::create([
+      'id' => 'site_youtube',
+      'label' => 'YouTube video',
+      'revision' => TRUE,
+      'description' => 'A dedicated YouTube video component with optional rich text above and below the player.',
+    ])->save();
+  }
+}
+
+function site_content_install_workflow(): void {
+  $workflow = Workflow::load('site_editorial');
+  if (!$workflow) {
+    $workflow = Workflow::create([
+      'id' => 'site_editorial',
+      'label' => 'Site editorial',
+      'type' => 'content_moderation',
+      'type_settings' => [
+        'states' => [
+          'draft' => ['label' => 'Draft', 'weight' => 0, 'published' => FALSE, 'default_revision' => FALSE],
+          'published' => ['label' => 'Published', 'weight' => 1, 'published' => TRUE, 'default_revision' => TRUE],
+        ],
+        'transitions' => [
+          'create_new_draft' => ['label' => 'Create new draft', 'from' => ['draft', 'published'], 'to' => 'draft', 'weight' => 0],
+          'publish' => ['label' => 'Publish', 'from' => ['draft', 'published'], 'to' => 'published', 'weight' => 1],
+        ],
+        'entity_types' => [
+          'node' => ['fnb_page'],
+          'block_content' => ['site_component', 'site_youtube'],
+        ],
+        'default_moderation_state' => 'draft',
+      ],
+    ]);
+  }
+  else {
+    $settings = $workflow->getTypePlugin()->getConfiguration();
+    $entity_types = $settings['entity_types'] ?? [];
+    $entity_types['node'] = array_values(array_unique(array_merge($entity_types['node'] ?? [], ['fnb_page'])));
+    $entity_types['block_content'] = array_values(array_unique(array_merge($entity_types['block_content'] ?? [], ['site_component', 'site_youtube'])));
+    $settings['entity_types'] = $entity_types;
+    $workflow->getTypePlugin()->setConfiguration($settings);
+  }
+  $workflow->save();
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+function site_content_install_fields(): void {
+  site_content_add_field('block_content', 'site_component', 'field_sc_layout', 'list_string', 'Layout', [
+    'default' => 'Default content',
+    'section' => 'Section',
+    'cards' => 'Card collection',
+    'profile' => 'Profile or quote',
+    'media' => 'Media',
+    'callout' => 'Call to action',
+    'media_text' => 'Media left, text right',
+    'grid' => 'Responsive component grid',
+    'service_grid' => 'Services component grid',
+    'service_card' => 'Service card',
+    'campaign_card' => 'Campaign card with video',
+    'container' => 'Parent content block',
+  ], 1);
+  site_content_add_field('block_content', 'site_component', 'field_sc_content', 'text_long', 'Rich text content', NULL, 1, TRUE);
+  site_content_add_field('block_content', 'site_component', 'field_sc_width', 'list_string', 'Grid width', [
+    '25' => '25% of parent',
+    '50' => '50% of parent',
+    '75' => '75% of parent',
+    '100' => '100% of parent',
+  ], 1);
+  site_content_add_field('block_content', 'site_component', 'field_sc_items', 'entity_reference', 'Nested components', [
+    'target_type' => 'block_content',
+    'handler' => 'default:block_content',
+    'handler_settings' => ['target_bundles' => ['site_component' => 'site_component', 'site_youtube' => 'site_youtube'], 'sort' => ['field' => 'info', 'direction' => 'ASC'], 'auto_create' => FALSE],
+  ], FieldStorageConfig::CARDINALITY_UNLIMITED);
+  site_content_add_field('block_content', 'site_component', 'field_sc_background', 'image', 'Background image', [
+    'uri_scheme' => 'public',
+    'alt_field' => TRUE,
+    'title_field' => FALSE,
+    'default_image' => ['uuid' => NULL, 'alt' => '', 'title' => '', 'width' => NULL, 'height' => NULL],
+  ], 1);
+  site_content_add_field('block_content', 'site_youtube', 'field_sc_width', 'list_string', 'Grid width', [
+    '25' => '25% of parent', '50' => '50% of parent', '75' => '75% of parent', '100' => '100% of parent',
+  ], 1);
+  site_content_add_field('block_content', 'site_youtube', 'field_yt_url', 'link', 'YouTube video URL');
+  site_content_add_field('block_content', 'site_youtube', 'field_yt_above', 'text_long', 'Rich text above video', NULL, 1, TRUE);
+  site_content_add_field('block_content', 'site_youtube', 'field_yt_below', 'text_long', 'Rich text below video', NULL, 1, TRUE);
+  foreach ([['site_component', 'field_sc_content'], ['site_youtube', 'field_yt_above'], ['site_youtube', 'field_yt_below']] as [$bundle, $name]) {
+    $field = FieldConfig::loadByName('block_content', $bundle, $name);
+    if ($field) {
+      $field->setDefaultValue([['value' => '', 'format' => 'fnb_editorial']]);
+      $field->save();
+    }
+  }
+  site_content_add_field('node', 'fnb_page', 'field_site_sections', 'entity_reference', 'Content blocks', [
+    'target_type' => 'block_content',
+    'handler' => 'default:block_content',
+    'handler_settings' => ['target_bundles' => ['site_component' => 'site_component'], 'sort' => ['field' => 'info', 'direction' => 'ASC'], 'auto_create' => FALSE],
+  ], FieldStorageConfig::CARDINALITY_UNLIMITED);
+  $nested_field = FieldConfig::loadByName('block_content', 'site_component', 'field_sc_items');
+  if ($nested_field) $nested_field->setDescription('Ordered child list for this parent. Append existing rich-text or YouTube video components from the Content blocks library; set each child width to 25%, 50%, 75%, or 100%.')->save();
+  if ($nested_field) {
+    $nested_field->setSetting('handler_settings', ['target_bundles' => ['site_component' => 'site_component', 'site_youtube' => 'site_youtube'], 'sort' => ['field' => 'info', 'direction' => 'ASC'], 'auto_create' => FALSE]);
+    $nested_field->save();
+  }
+  $width_field = FieldConfig::loadByName('block_content', 'site_component', 'field_sc_width');
+  if ($width_field) $width_field->setDescription('Width within a responsive parent component grid. On narrow screens components flow into fewer columns.')->save();
+  $page_field = FieldConfig::loadByName('node', 'fnb_page', 'field_site_sections');
+  if ($page_field) $page_field->setDescription('Add and reorder parent content blocks for this page. Each parent can contain nested components.')->save();
+
+  $component_display = \Drupal\Core\Entity\Entity\EntityViewDisplay::load('block_content.site_component.default') ?: \Drupal\Core\Entity\Entity\EntityViewDisplay::create(['targetEntityType' => 'block_content', 'bundle' => 'site_component', 'mode' => 'default', 'status' => TRUE]);
+  $component_display->removeComponent('field_sc_content')->removeComponent('field_sc_items')->removeComponent('field_sc_background')->removeComponent('field_sc_layout')->removeComponent('field_sc_width')->save();
+  $component_form = \Drupal\Core\Entity\Entity\EntityFormDisplay::load('block_content.site_component.default') ?: \Drupal\Core\Entity\Entity\EntityFormDisplay::create(['targetEntityType' => 'block_content', 'bundle' => 'site_component', 'mode' => 'default', 'status' => TRUE]);
+  $component_form->setComponent('field_sc_layout', ['type' => 'options_select', 'weight' => 0]);
+  $component_form->setComponent('field_sc_background', ['type' => 'image_image', 'weight' => 1, 'settings' => ['progress_indicator' => 'throbber', 'preview_image_style' => 'thumbnail']]);
+  $component_form->setComponent('field_sc_width', ['type' => 'options_select', 'weight' => 2]);
+  $component_form->setComponent('field_sc_content', ['type' => 'text_textarea', 'weight' => 3, 'settings' => ['rows' => 20, 'placeholder' => '']]);
+  $component_form->setComponent('field_sc_items', ['type' => 'entity_reference_autocomplete', 'weight' => 4, 'settings' => ['match_operator' => 'CONTAINS', 'match_limit' => 10, 'size' => 60, 'placeholder' => 'Append text or YouTube components in display order']]);
+  $component_form->save();
+
+  $youtube_form = \Drupal\Core\Entity\Entity\EntityFormDisplay::load('block_content.site_youtube.default') ?: \Drupal\Core\Entity\Entity\EntityFormDisplay::create(['targetEntityType' => 'block_content', 'bundle' => 'site_youtube', 'mode' => 'default', 'status' => TRUE]);
+  $youtube_form->setComponent('field_sc_width', ['type' => 'options_select', 'weight' => 0]);
+  $youtube_form->setComponent('field_yt_url', ['type' => 'link_default', 'weight' => 1]);
+  $youtube_form->setComponent('field_yt_above', ['type' => 'text_textarea', 'weight' => 2, 'settings' => ['rows' => 5]]);
+  $youtube_form->setComponent('field_yt_below', ['type' => 'text_textarea', 'weight' => 3, 'settings' => ['rows' => 5]]);
+  $youtube_form->save();
+  $youtube_display = \Drupal\Core\Entity\Entity\EntityViewDisplay::load('block_content.site_youtube.default') ?: \Drupal\Core\Entity\Entity\EntityViewDisplay::create(['targetEntityType' => 'block_content', 'bundle' => 'site_youtube', 'mode' => 'default', 'status' => TRUE]);
+  $youtube_display->removeComponent('field_sc_width')->removeComponent('field_yt_url')->removeComponent('field_yt_above')->removeComponent('field_yt_below')->save();
+
+  $node_display = \Drupal\Core\Entity\Entity\EntityViewDisplay::load('node.fnb_page.default');
+  if ($node_display) $node_display->removeComponent('body')->removeComponent('field_site_sections')->save();
+  $node_form = \Drupal\Core\Entity\Entity\EntityFormDisplay::load('node.fnb_page.default');
+  if ($node_form) {
+    $node_form->removeComponent('body');
+    $node_form->setComponent('field_site_sections', ['type' => 'entity_reference_autocomplete', 'weight' => 5, 'settings' => ['match_operator' => 'CONTAINS', 'match_limit' => 10, 'size' => 60, 'placeholder' => 'Add or reorder parent content blocks']]);
+    $node_form->save();
+  }
+}
+
+/** Creates a field storage and bundle field if they do not already exist. */
+function site_content_add_field(string $entity_type, string $bundle, string $name, string $type, string $label, ?array $settings = NULL, int $cardinality = 1, bool $translatable = FALSE): void {
+  $storage = FieldStorageConfig::loadByName($entity_type, $name);
+  if (!$storage) {
+    $storage_values = ['field_name' => $name, 'entity_type' => $entity_type, 'type' => $type, 'cardinality' => $cardinality, 'translatable' => $translatable];
+    if ($type === 'entity_reference') $storage_values['settings'] = ['target_type' => $settings['target_type']];
+    if ($type === 'list_string') $storage_values['settings'] = ['allowed_values' => $settings, 'allowed_values_function' => ''];
+    if ($type === 'image') $storage_values['settings'] = ['uri_scheme' => 'public', 'default_image' => ['uuid' => NULL, 'alt' => '', 'title' => '', 'width' => NULL, 'height' => NULL]];
+    $storage = FieldStorageConfig::create($storage_values);
+    $storage->save();
+  }
+  elseif ($type === 'list_string' && $settings !== NULL && $storage->getSetting('allowed_values') !== $settings) {
+    $storage->setSetting('allowed_values', $settings);
+    $storage->save();
+  }
+  if (!FieldConfig::loadByName($entity_type, $bundle, $name)) {
+    $field_settings = $settings ?? [];
+    if ($type === 'entity_reference') unset($field_settings['target_type']);
+    if ($type === 'list_string') $field_settings = [];
+    if ($type === 'image') $field_settings = ['alt_field' => TRUE, 'alt_field_required' => TRUE, 'title_field' => FALSE, 'title_field_required' => FALSE, 'default_image' => ['uuid' => NULL, 'alt' => '', 'title' => '', 'width' => NULL, 'height' => NULL]];
+    FieldConfig::create(['field_storage' => $storage, 'bundle' => $bundle, 'label' => $label, 'settings' => $field_settings, 'translatable' => $translatable])->save();
+  }
+}
+
+function site_content_install_editor(): void {
+  $format = FilterFormat::load('fnb_editorial');
+  if ($format) {
+    $format->set('roles', ['administrator', 'site_editor']);
+    $allowed = '<a href hreflang class> <em> <strong> <cite> <blockquote cite> <code> <ul> <ol start> <li> <dl> <dt> <dd> <h2 id> <h3 id> <h4 id> <p class> <div class> <section class> <span class> <aside class> <article class> <header class> <footer class> <nav id class> <button type class aria-expanded aria-controls> <address> <img src alt width height loading class> <iframe src title width height loading allow allowfullscreen referrerpolicy class> <br> <hr> <figure class> <figcaption>';
+    $format->setFilterConfig('filter_html', ['status' => TRUE, 'settings' => ['allowed_html' => $allowed, 'filter_html_help' => TRUE, 'filter_html_nofollow' => FALSE]])->save();
+    $format->setFilterConfig('filter_autop', ['status' => FALSE, 'weight' => 0])->save();
+  }
+  $editor = Editor::load('fnb_editorial') ?: Editor::create(['format' => 'fnb_editorial', 'editor' => 'ckeditor5']);
+  $editor->setEditor('ckeditor5');
+  $editor->setSettings([
+    'toolbar' => ['items' => ['bold', 'italic', '|', 'link', '|', 'bulletedList', 'numberedList', '|', 'blockQuote', '|', 'heading', 'sourceEditing']],
+    'plugins' => [
+      'ckeditor5_heading' => ['enabled_headings' => ['heading2', 'heading3', 'heading4']],
+      'ckeditor5_sourceEditing' => ['allowed_tags' => ['<section class>', '<article class>', '<div class>', '<span class>', '<aside class>', '<header class>', '<footer class>', '<nav class>', '<figure class>', '<figcaption>', '<iframe src title width height loading allow allowfullscreen referrerpolicy class>', '<img src alt width height loading class>', '<button type class aria-expanded aria-controls>', '<address>']],
+    ],
+    'image_upload' => ['status' => FALSE, 'scheme' => 'public', 'directory' => 'inline-images', 'max_size' => NULL, 'max_dimensions' => ['width' => NULL, 'height' => NULL]],
+  ]);
+  $editor->save();
+}
+
+function site_content_install_role(): void {
+  $role = Role::load('site_editor') ?: Role::create(['id' => 'site_editor', 'label' => 'Site editor']);
+  $permissions = [
+    'access content',
+    'access block library',
+    'create fnb_page content', 'edit any fnb_page content',
+    'create site_component block content', 'edit any site_component block content', 'delete any site_component block content',
+    'create site_youtube block content', 'edit any site_youtube block content', 'delete any site_youtube block content',
+    'preview site drafts', 'use site_editorial transition create_new_draft', 'use site_editorial transition publish',
+  ];
+  foreach ($permissions as $permission) $role->grantPermission($permission);
+  $role->save();
+}
+
+/** Imports legacy page HTML as a nested set of reusable, rich-text components. */
+function site_content_import_existing_pages(): void {
+  $backgrounds = [
+    'television-feature' => ['background-live-tv.webp', 'Live TV background'],
+    'profile-feature' => ['background-radio-profile.webp', 'Radio profile background'],
+    'social-studio' => ['background-digital-studio.webp', 'Digital studio background'],
+    'podcast-section' => ['background-online-safety.webp', 'Online safety background'],
+    'photo-gallery' => ['background-social-media.webp', 'Social media background'],
+    'get-in-touch' => ['background-contact-banner.webp', 'Get in touch background'],
+    'production-feature' => ['background-production.webp', 'Production background'],
+    'about-feature' => ['background-about.webp', 'About background'],
+    'sponsorship-page' => ['background-sponsorship.webp', 'Sponsorship background'],
+    'contact-page' => ['background-contact.webp', 'Contact background'],
+  ];
+  $nodes = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page']);
+  foreach ($nodes as $node) {
+    if (!$node->hasField('field_site_sections') || !$node->get('field_site_sections')->isEmpty()) continue;
+    $legacy = (string) $node->get('body')->value;
+    $parts = site_content_split_html($legacy);
+    $child_ids = [];
+    foreach ($parts as $delta => $markup) {
+      $layout = preg_match('/^\s*<section\b/i', $markup) ? 'section' : 'default';
+      $info = $node->label() . ' — component ' . ($delta + 1);
+      $existing = \Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => 'site_component', 'info' => $info]);
+      $component = $existing ? reset($existing) : BlockContent::create(['type' => 'site_component', 'info' => $info, 'langcode' => $node->language()->getId(), 'status' => 1, 'moderation_state' => 'published']);
+      $component->set('field_sc_layout', $layout)->set('field_sc_content', ['value' => $markup, 'format' => 'fnb_editorial']);
+      foreach ($backgrounds as $class => [$filename, $alt]) {
+        if (str_contains($markup, $class)) {
+          site_content_set_background($component, $filename, $alt);
+          break;
+        }
+      }
+      $component->save();
+      $child_ids[] = $component->id();
+    }
+    $parent_info = $node->label() . ' — page layout';
+    $existing = \Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => 'site_component', 'info' => $parent_info]);
+    $parent = $existing ? reset($existing) : BlockContent::create(['type' => 'site_component', 'info' => $parent_info, 'langcode' => $node->language()->getId(), 'status' => 1, 'moderation_state' => 'published']);
+    $parent->set('field_sc_layout', 'container')->set('field_sc_items', array_map(static fn($id) => ['target_id' => $id], $child_ids));
+    $parent->save();
+    $node->set('field_site_sections', [['target_id' => $parent->id()]])->set('moderation_state', 'published');
+    $node->setNewRevision(TRUE);
+    $node->save();
+  }
+}
+
+function site_content_split_html(string $html): array {
+  $html = trim($html);
+  if ($html === '') return [];
+  if (!class_exists(\DOMDocument::class)) return [$html];
+  $dom = new \DOMDocument('1.0', 'UTF-8');
+  $prior = libxml_use_internal_errors(TRUE);
+  $dom->loadHTML('<?xml encoding="utf-8" ?><div id="site-content-import-root">' . $html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+  libxml_clear_errors();
+  libxml_use_internal_errors($prior);
+  $root = (new \DOMXPath($dom))->query('//*[@id="site-content-import-root"]')->item(0);
+  if (!$root) return [$html];
+  $parts = [];
+  foreach ($root->childNodes as $child) {
+    if ($child->nodeType === XML_TEXT_NODE && trim($child->textContent) === '') continue;
+    $parts[] = $dom->saveHTML($child);
+  }
+  return $parts ?: [$html];
+}
+
+function site_content_set_background(BlockContent $component, string $filename, string $alt): void {
+  $source = DRUPAL_ROOT . '/themes/custom/fnb/assets/source/' . $filename;
+  if (!is_file($source)) return;
+  $directory = 'public://site-components/backgrounds';
+  \Drupal::service('file_system')->prepareDirectory($directory, \Drupal\Core\File\FileSystemInterface::CREATE_DIRECTORY | \Drupal\Core\File\FileSystemInterface::MODIFY_PERMISSIONS);
+  $file = \Drupal::service('file.repository')->writeData(file_get_contents($source), $directory . '/' . $filename, \Drupal\Core\File\FileExists::Replace);
+  $file->setPermanent();
+  $file->save();
+  $component->set('field_sc_background', ['target_id' => $file->id(), 'alt' => $alt]);
+}
+
+function site_content_install_shared_chrome(): void {
+  $state = \Drupal::state();
+  foreach (['header', 'footer'] as $key) {
+    $id = $state->get('site_content.' . $key . '_id');
+    $block = $id ? BlockContent::load($id) : NULL;
+    if (!$block) {
+      $block = BlockContent::create(['type' => 'site_component', 'info' => 'Site-wide ' . $key, 'langcode' => 'en', 'status' => 1, 'moderation_state' => 'published', 'field_sc_layout' => 'container', 'field_sc_content' => ['value' => site_content_shared_markup($key), 'format' => 'fnb_editorial']]);
+      $block->save();
+      $state->set('site_content.' . $key . '_id', $block->id());
+    }
+  }
+}
+
+function site_content_shared_markup(string $key): string {
+  if ($key === 'header') {
+    return '<a class="brand" href="/first-nations-broadcasting" aria-label="First Nations Broadcasting home"><img src="/themes/custom/fnb/assets/source/brand-dark.webp" alt="First Nations Broadcasting"></a><nav id="main-nav" aria-label="Main navigation"><a href="/first-nations-broadcasting">Broadcasting</a><a href="/production">Production</a><a href="/radio">Radio</a><a href="/television">Television</a><a href="/about">About</a><a href="/sponsorship">Sponsorship</a><a href="/contact">Contact</a></nav>';
+  }
+  return '<div><h2>Contact</h2><p><a href="mailto:info@fnb.media">info@fnb.media</a><br><a href="tel:+61889437900">(08) 8943-7900</a></p><p><a href="/contact">Contact us</a></p></div><div><h2>Find us</h2><p>38–40, 21 Cavenagh Street<br>Darwin, Northern Territory 0801</p></div><nav class="footer-links" aria-label="Footer navigation"><a href="/about">About</a><a href="/sponsorship">Advertising &amp; Sponsorship</a></nav>';
+}
+
+/** Completes schema installation after an interrupted initial enable. */
+function site_content_update_8001(): void {
+  site_content_install_schema();
+  site_content_install_workflow();
+  site_content_install_fields();
+  site_content_install_editor();
+  site_content_install_role();
+  site_content_import_existing_pages();
+  site_content_install_shared_chrome();
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+/** Refreshes the CKEditor format and moderation edit form defaults. */
+function site_content_update_8002(): void {
+  site_content_install_editor();
+}
+
+/** Adds a reusable media-left/text-right layout and applies it to live TV. */
+function site_content_update_8003(): void {
+  site_content_install_fields();
+  $storage = FieldStorageConfig::loadByName('block_content', 'field_sc_layout');
+  if ($storage && !isset($storage->getSetting('allowed_values')['media_text'])) {
+    $values = $storage->getSetting('allowed_values');
+    $values['media_text'] = 'Media left, text right';
+    $storage->setSetting('allowed_values', $values)->save();
+  }
+  $components = \Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => 'site_component']);
+  foreach ($components as $component) {
+    if ($component->hasField('field_sc_content') && str_contains((string) $component->get('field_sc_content')->value, 'television-feature')) {
+      $component->set('field_sc_layout', 'media_text')->save();
+    }
+  }
+}
+
+/** Installs first-class video fields and restructures home sections into grids. */
+function site_content_update_8004(): void {
+  site_content_install_schema();
+  site_content_install_workflow();
+  site_content_install_fields();
+  site_content_install_role();
+  site_content_normalize_homepage_components();
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+/** Converts imported live-TV and service HTML into parent/child components. */
+function site_content_normalize_homepage_components(): void {
+  $components = \Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => 'site_component']);
+  foreach ($components as $parent) {
+    if (!$parent->hasField('field_sc_content') || $parent->get('field_sc_content')->isEmpty()) continue;
+    $markup = (string) $parent->get('field_sc_content')->value;
+    if (str_contains($markup, 'television-feature')) {
+      $existing_children = $parent->get('field_sc_items')->referencedEntities();
+      $already_structured = $parent->get('field_sc_layout')->value === 'grid' && array_filter($existing_children, static fn($child) => $child->bundle() === 'site_youtube');
+      if ($already_structured) continue;
+      if (!preg_match('/<div\b[^>]*class="[^"]*section-heading[^"]*"[^>]*>.*?<\/div>/s', $markup, $text_match)) continue;
+      if (!preg_match('/<iframe\b[^>]*\bsrc="([^"]+)"/i', $markup, $video_match)) continue;
+      $video_parts = parse_url(html_entity_decode($video_match[1], ENT_QUOTES | ENT_HTML5));
+      parse_str($video_parts['query'] ?? '', $video_query);
+      $video_id = $video_query['v'] ?? '';
+      if (!$video_id && preg_match('~/(?:embed|shorts|live)/([^/?]+)~', $video_parts['path'] ?? '', $id_match)) $video_id = $id_match[1];
+      if (!preg_match('/^[A-Za-z0-9_-]{11}$/', $video_id)) continue;
+      $video = site_content_get_or_create_component('site_youtube', $parent->label() . ' — Live television player', $parent->language()->getId());
+      $video->set('field_sc_width', '50')->set('field_yt_url', ['uri' => 'https://www.youtube.com/watch?v=' . $video_id]);
+      $video->set('moderation_state', 'published');
+      $video->setNewRevision(TRUE);
+      $video->save();
+      $text = site_content_get_or_create_component('site_component', $parent->label() . ' — Live television text', $parent->language()->getId());
+      $text->set('field_sc_layout', 'default')->set('field_sc_width', '50')->set('field_sc_content', ['value' => $text_match[0], 'format' => 'fnb_editorial']);
+      $text->set('moderation_state', 'published');
+      $text->setNewRevision(TRUE);
+      $text->save();
+      $parent->set('field_sc_layout', 'grid')->set('field_sc_content', ['value' => '', 'format' => 'fnb_editorial'])->set('field_sc_items', [
+        ['target_id' => $video->id()], ['target_id' => $text->id()],
+      ]);
+      $parent->set('moderation_state', 'published');
+      $parent->setNewRevision(TRUE);
+      $parent->save();
+    }
+    elseif (str_contains($markup, 'services-section')) {
+      if ($parent->get('field_sc_layout')->value === 'service_grid' && count($parent->get('field_sc_items')->referencedEntities()) > 0) continue;
+      if (!preg_match('/<div\b[^>]*class="[^"]*section-heading[^"]*"[^>]*>.*?<\/div>/s', $markup, $heading_match)) continue;
+      if (!preg_match('/<div\b[^>]*class="[^"]*service-grid[^"]*"[^>]*>(.*?)<\/div>\s*<\/section>/s', $markup, $grid_match)) {
+        if (!preg_match('/<div\b[^>]*class="[^"]*service-grid[^"]*"[^>]*>(.*)<\/div>\s*<\/section>/s', $markup, $grid_match)) continue;
+      }
+      if (!preg_match_all('/<article\b[^>]*>.*?<\/article>/s', $grid_match[1], $card_matches) || count($card_matches[0]) === 0) continue;
+      $children = [];
+      foreach ($card_matches[0] as $index => $card_markup) {
+        $card = site_content_get_or_create_component('site_component', $parent->label() . ' — Service card ' . ($index + 1), $parent->language()->getId());
+        $card->set('field_sc_layout', 'service_card')->set('field_sc_width', '25')->set('field_sc_content', ['value' => $card_markup, 'format' => 'fnb_editorial']);
+        $card->set('moderation_state', 'published');
+        $card->setNewRevision(TRUE);
+        $card->save();
+        $children[] = ['target_id' => $card->id()];
+      }
+      $parent->set('field_sc_layout', 'service_grid')->set('field_sc_content', ['value' => '<div class="services-heading">' . $heading_match[0] . '</div>', 'format' => 'fnb_editorial'])->set('field_sc_items', $children);
+      $parent->set('moderation_state', 'published');
+      $parent->setNewRevision(TRUE);
+      $parent->save();
+    }
+  }
+  site_content_normalize_embedded_youtube_components();
+}
+
+/** Moves any remaining YouTube iframe embeds into dedicated video components. */
+function site_content_normalize_embedded_youtube_components(): void {
+  $components = \Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => 'site_component']);
+  foreach ($components as $parent) {
+    if (!$parent->hasField('field_sc_content') || $parent->get('field_sc_content')->isEmpty()) continue;
+    $markup = (string) $parent->get('field_sc_content')->value;
+    if (!preg_match_all('/<iframe\b[^>]*>.*?<\/iframe>/is', $markup, $iframe_matches)) continue;
+    $videos = [];
+    foreach ($iframe_matches[0] as $iframe_markup) {
+      $video = site_content_youtube_from_iframe($iframe_markup);
+      if ($video) $videos[] = [$iframe_markup, $video];
+    }
+    if (!$videos) continue;
+    if ($parent->get('field_sc_items')->referencedEntities()) continue;
+
+    if (str_contains($markup, 'campaign-grid')) {
+      preg_match_all('/<article\b[^>]*class="[^"]*campaign-card[^"]*"[^>]*>.*?<\/article>/s', $markup, $campaigns);
+      $campaign_ids = [];
+      foreach ($campaigns[0] as $index => $campaign_markup) {
+        if (!preg_match('/<iframe\b[^>]*>.*?<\/iframe>/is', $campaign_markup, $campaign_iframe)) continue;
+        $video = site_content_youtube_from_iframe($campaign_iframe[0]);
+        if (!$video) continue;
+        $text = preg_replace('/<div\b(?=[^>]*class="[^"]*media-frame[^"]*")[^>]*>\s*<iframe\b[^>]*>.*?<\/iframe>\s*<\/div>/is', '', $campaign_markup);
+        $card = site_content_get_or_create_component('site_component', $parent->label() . ' — campaign card ' . ($index + 1), $parent->language()->getId());
+        $youtube = site_content_get_or_create_component('site_youtube', $parent->label() . ' — campaign video ' . ($index + 1) . ': ' . $video['title'], $parent->language()->getId());
+        $youtube->set('field_sc_width', '100')->set('field_yt_url', ['uri' => $video['url']]);
+        $youtube->set('moderation_state', 'published');
+        $youtube->setNewRevision(TRUE);
+        $youtube->save();
+        $card->set('field_sc_layout', 'campaign_card')->set('field_sc_width', '50')->set('field_sc_content', ['value' => trim((string) $text), 'format' => 'fnb_editorial'])->set('field_sc_items', [['target_id' => $youtube->id()]]);
+        $card->set('moderation_state', 'published');
+        $card->setNewRevision(TRUE);
+        $card->save();
+        $campaign_ids[] = ['target_id' => $card->id()];
+      }
+      if ($campaign_ids) {
+        $parent->set('field_sc_layout', 'grid')->set('field_sc_content', ['value' => '', 'format' => 'fnb_editorial'])->set('field_sc_items', $campaign_ids);
+        $parent->set('moderation_state', 'published');
+        $parent->setNewRevision(TRUE);
+        $parent->save();
+      }
+      continue;
+    }
+
+    if (str_contains($markup, 'video-grid')) {
+      preg_match('/<div\b[^>]*class="[^"]*section-heading[^"]*"[^>]*>.*?<\/div>/s', $markup, $heading);
+      $children = [];
+      $width = count($videos) >= 3 ? '25' : '50';
+      foreach ($videos as $index => [, $video]) {
+        $youtube = site_content_get_or_create_component('site_youtube', $parent->label() . ' — video ' . ($index + 1) . ': ' . $video['title'], $parent->language()->getId());
+        $youtube->set('field_sc_width', $width)->set('field_yt_url', ['uri' => $video['url']]);
+        $youtube->set('moderation_state', 'published');
+        $youtube->setNewRevision(TRUE);
+        $youtube->save();
+        $children[] = ['target_id' => $youtube->id()];
+      }
+      $parent->set('field_sc_layout', 'grid')->set('field_sc_content', ['value' => $heading[0] ?? '', 'format' => 'fnb_editorial'])->set('field_sc_items', $children);
+      $parent->set('moderation_state', 'published');
+      $parent->setNewRevision(TRUE);
+      $parent->save();
+      continue;
+    }
+
+    preg_match('/<div\b[^>]*class="[^"]*section-heading[^"]*"[^>]*>.*?<\/div>/s', $markup, $heading);
+    $text = site_content_get_or_create_component('site_component', $parent->label() . ' — video text', $parent->language()->getId());
+    $text->set('field_sc_layout', 'default')->set('field_sc_width', '50')->set('field_sc_content', ['value' => $heading[0] ?? preg_replace('/<div\b(?=[^>]*class="[^"]*media-frame[^"]*")[^>]*>\s*<iframe\b[^>]*>.*?<\/iframe>\s*<\/div>/is', '', $markup), 'format' => 'fnb_editorial']);
+    $text->set('moderation_state', 'published');
+    $text->setNewRevision(TRUE);
+    $text->save();
+    $children = [];
+    foreach ($videos as $index => [, $video]) {
+      $youtube = site_content_get_or_create_component('site_youtube', $parent->label() . ' — video ' . ($index + 1) . ': ' . $video['title'], $parent->language()->getId());
+      $youtube->set('field_sc_width', '50')->set('field_yt_url', ['uri' => $video['url']]);
+      $youtube->set('moderation_state', 'published');
+      $youtube->setNewRevision(TRUE);
+      $youtube->save();
+      $children[] = ['target_id' => $youtube->id()];
+    }
+    $parent->set('field_sc_layout', 'grid')->set('field_sc_content', ['value' => '', 'format' => 'fnb_editorial'])->set('field_sc_items', array_merge($children, [['target_id' => $text->id()]]));
+    $parent->set('moderation_state', 'published');
+    $parent->setNewRevision(TRUE);
+    $parent->save();
+  }
+}
+
+/** Extracts a validated video ID and title from a legacy YouTube iframe. */
+function site_content_youtube_from_iframe(string $iframe): ?array {
+  if (!preg_match('/\bsrc=["\']([^"\']+)["\']/i', $iframe, $src_match)) return NULL;
+  $url = html_entity_decode($src_match[1], ENT_QUOTES | ENT_HTML5);
+  $parts = parse_url($url);
+  if (!$parts || !in_array(strtolower($parts['host'] ?? ''), ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtube-nocookie.com', 'youtube-nocookie.com'], TRUE)) return NULL;
+  $id = '';
+  if (str_contains(strtolower($parts['host'] ?? ''), 'youtu.be')) $id = trim((string) ($parts['path'] ?? ''), '/');
+  else {
+    parse_str($parts['query'] ?? '', $query);
+    $id = (string) ($query['v'] ?? '');
+    if (!$id && preg_match('~/(?:embed|shorts|live)/([^/?]+)~', $parts['path'] ?? '', $id_match)) $id = $id_match[1];
+  }
+  if (!preg_match('/^[A-Za-z0-9_-]{11}$/', $id)) return NULL;
+  preg_match('/\btitle=["\']([^"\']*)["\']/i', $iframe, $title_match);
+  $title = html_entity_decode($title_match[1] ?? 'YouTube video', ENT_QUOTES | ENT_HTML5);
+  return ['url' => 'https://www.youtube.com/watch?v=' . $id, 'title' => $title];
+}
+
+/** Loads or creates a named content component for idempotent imports. */
+function site_content_get_or_create_component(string $bundle, string $label, string $langcode): BlockContent {
+  $matches = \Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => $bundle, 'info' => $label]);
+  return $matches ? reset($matches) : BlockContent::create(['type' => $bundle, 'info' => $label, 'langcode' => $langcode, 'status' => 1, 'moderation_state' => 'published']);
+}
+
+/** Migrates remaining YouTube iframes out of editorial rich text. */
+function site_content_update_8005(): void {
+  site_content_normalize_embedded_youtube_components();
+}
+
+/** Refreshes layout options and reference settings after the video migration. */
+function site_content_update_8006(): void {
+  site_content_install_fields();
+  site_content_install_role();
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+/** Defaults text component fields to the site's editorial rich-text format. */
+function site_content_update_8007(): void {
+  site_content_install_fields();
+}
+
+/** Restores the homepage component order to match the source page. */
+function site_content_update_8008(): void {
+  $pages = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => 'First Nations Broadcasting']);
+  foreach ($pages as $page) {
+    if ($page->get('field_site_sections')->isEmpty()) continue;
+    $root = $page->get('field_site_sections')->entity;
+    if (!$root || !$root->hasField('field_sc_items')) continue;
+    $components = $root->get('field_sc_items')->referencedEntities();
+    $online_safety_id = $studio_id = $services_id = $production_id = NULL;
+    foreach ($components as $component) {
+      $markup = (string) ($component->get('field_sc_content')->value ?? '');
+      if (str_contains($markup, 'Listen now for tips on how stay safe online')) $online_safety_id = $component->id();
+      if (str_contains($markup, 'First Nations Broadcasting Digital')) $studio_id = $component->id();
+      if ($component->get('field_sc_layout')->value === 'service_grid') $services_id = $component->id();
+      if (str_contains($markup, 'Sea Eagle Productions') && count($component->get('field_sc_items')->referencedEntities()) >= 4) $production_id = $component->id();
+    }
+    if (!$online_safety_id || !$studio_id || !$services_id || !$production_id) continue;
+
+    $ordered = [];
+    foreach ($components as $component) {
+      $id = $component->id();
+      if ($id === $online_safety_id || $id === $production_id) continue;
+      $ordered[] = ['target_id' => $id];
+      if ($id === $studio_id) $ordered[] = ['target_id' => $online_safety_id];
+      if ($id === $services_id) $ordered[] = ['target_id' => $production_id];
+    }
+    $root->set('field_sc_items', $ordered);
+    $root->setNewRevision(TRUE);
+    $root->save();
+  }
+}
+
+/** Places the homepage introduction beside its showreel video. */
+function site_content_update_8009(): void {
+  $pages = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => 'First Nations Broadcasting']);
+  foreach ($pages as $page) {
+    if ($page->get('field_site_sections')->isEmpty()) continue;
+    $root = $page->get('field_site_sections')->entity;
+    if (!$root || !$root->hasField('field_sc_items')) continue;
+    $components = $root->get('field_sc_items')->referencedEntities();
+    $intro = $showreel_parent = NULL;
+    foreach ($components as $component) {
+      $markup = (string) ($component->get('field_sc_content')->value ?? '');
+      if (str_contains($markup, 'First Nations Broadcasting is a leading Indigenous content producer based in Darwin')) $intro = $component;
+      if ($component->get('field_sc_layout')->value !== 'grid') continue;
+      foreach ($component->get('field_sc_items')->referencedEntities() as $child) {
+        if ($child->bundle() === 'site_youtube' && str_contains(strtolower($child->label()), 'show reel')) $showreel_parent = $component;
+      }
+    }
+    if (!$intro || !$showreel_parent) continue;
+    $showreel = NULL;
+    foreach ($showreel_parent->get('field_sc_items')->referencedEntities() as $child) {
+      if ($child->bundle() === 'site_youtube' && str_contains(strtolower($child->label()), 'show reel')) $showreel = $child;
+    }
+    if (!$showreel) continue;
+
+    $intro->set('field_sc_width', '50');
+    $intro->setNewRevision(TRUE);
+    $intro->save();
+    $showreel->set('field_sc_width', '50');
+    $showreel->setNewRevision(TRUE);
+    $showreel->save();
+    $showreel_parent->set('field_sc_layout', 'grid')
+      ->set('field_sc_items', [['target_id' => $intro->id()], ['target_id' => $showreel->id()]]);
+    $showreel_parent->setNewRevision(TRUE);
+    $showreel_parent->save();
+
+    $root->set('field_sc_items', array_values(array_map(
+      static fn($component) => ['target_id' => $component->id()],
+      array_filter($components, static fn($component) => $component->id() !== $intro->id())
+    )));
+    $root->setNewRevision(TRUE);
+    $root->save();
+  }
+}

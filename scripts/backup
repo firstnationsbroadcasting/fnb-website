@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+OUT="${1:-backups/$(date -u +%Y%m%dT%H%M%SZ)}"
+[ ! -e "$OUT" ] || { echo "Backup destination already exists." >&2; exit 1; }
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
+chmod 700 "$OUT"
+DRUSH=vendor/bin/drush
+$DRUSH php:eval '$p=json_decode(file_get_contents(DRUPAL_ROOT . "/../build/provenance.json"),TRUE); if (\Drupal::VERSION !== $p["core_version"]) {throw new \RuntimeException("Runtime version does not match backup source metadata.");}'
+$DRUSH config:export -y --destination="$OUT/config-export"
+tar -czf "$OUT/config-export.tar.gz" -C "$OUT/config-export" .
+$DRUSH sql:dump --gzip --result-file="$OUT/database.sql" --extra-dump=--single-transaction --structure-tables-list="cache*"
+# Uploads and database should be captured while editors and cron are stopped.
+tar --exclude="./php" -czf "$OUT/public-files.tar.gz" -C web/sites/default/files .
+PRIVATE="${DRUPAL_PRIVATE_PATH:-$PWD/private}"
+mkdir -p "$PRIVATE"
+tar -czf "$OUT/private-files.tar.gz" -C "$PRIVATE" .
+$DRUSH php:eval 'echo \Drupal::service("settings")->get("hash_salt");' > "$OUT/hash_salt"
+chmod 600 "$OUT/hash_salt" "$OUT/database.sql.gz"
+# Authored code and pinned image/dependency metadata; generated archives are omitted.
+# .gitignore is checkout-only and is not required in images or portable backups.
+tar --exclude="*/__pycache__" --exclude="*.pyc" --exclude="build/dependencies" --exclude="docker/rds-global-bundle.pem" --exclude="docker/.rds-ca.*" -czf "$OUT/site-code.tar.gz" composer.json composer.lock build config web/modules/custom web/themes/custom web/sites/default/settings.php scripts docker backup.sh restore.sh start.sh startup-site.sh shutdown-site.sh compose.yaml README.md Dockerfile .dockerignore docs deploy
+cp build/provenance.json "$OUT/provenance.json"
+(cd "$OUT" && sha256sum config-export.tar.gz database.sql.gz public-files.tar.gz private-files.tar.gz hash_salt site-code.tar.gz provenance.json > SHA256SUMS)
+echo "Backup complete: $OUT"

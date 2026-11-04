@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+BACKUP="$(cd "${1:?Usage: scripts/restore BACKUP_DIRECTORY}" && pwd)"
+(cd "$BACKUP" && sha256sum -c SHA256SUMS)
+shift
+python3 scripts/check-backup.py "$BACKUP" "$@"
+if [ "${APP_ENV:-}" != local ]; then
+  if [ "${DRUPAL_HASH_SALT:-}" != "$(cat "$BACKUP/hash_salt")" ]; then
+    echo 'DRUPAL_HASH_SALT must match the backed-up salt.' >&2; exit 1
+  fi
+fi
+# Refuse to overwrite an existing database. Use a new empty database for restoration.
+COUNT=$(vendor/bin/drush sql:query 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE();' --extra=--skip-column-names)
+COUNT=$(printf '%s' "$COUNT" | tr -d '[:space:]')
+if [ "$COUNT" != 0 ]; then echo 'Target database is not empty; restore into a new database.' >&2; exit 1; fi
+
+mkdir -p web/sites/default/files "${DRUPAL_PRIVATE_PATH:-$PWD/private}"
+tar -xzf "$BACKUP/public-files.tar.gz" -C web/sites/default/files
+tar -xzf "$BACKUP/private-files.tar.gz" -C "${DRUPAL_PRIVATE_PATH:-$PWD/private}"
+SQL_FILE=$(mktemp /tmp/site-restore.XXXXXX.sql)
+trap 'rm -f "$SQL_FILE"' 0
+gzip -dc "$BACKUP/database.sql.gz" > "$SQL_FILE"
+vendor/bin/drush sql:query --file="$SQL_FILE"
+# Imported service-container caches can contain the source machine's absolute paths.
+vendor/bin/drush sql:query 'TRUNCATE cache_container; TRUNCATE cache_bootstrap;'
+rm -rf web/sites/default/files/php
+vendor/bin/drush cache:rebuild
+vendor/bin/drush status --fields=drupal-version,bootstrap,db-status,uri
+echo 'Restore complete. Active configuration is restored from the database; no config import was performed.'

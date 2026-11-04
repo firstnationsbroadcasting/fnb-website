@@ -1,0 +1,4 @@
+{
+  "core_version": "11.4.11",
+  "base_image": "drupal:11.4.11-apache@sha256:a418c4cd3941f2a31de8659a2a3da9657a29a1a871b078885b090cd482ce0764"
+}

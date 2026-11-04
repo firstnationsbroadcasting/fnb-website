@@ -1,0 +1,25 @@
+embed:
+  css:
+    component:
+      css/embed.css: {}
+  js:
+    js/embed.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+
+reference_edit:
+  css:
+    component:
+      css/reference-edit.css: {}
+  js:
+    js/reference-edit.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+    - core/jquery
+
+draft_preview:
+  css:
+    theme:
+      css/draft-preview.css: {}

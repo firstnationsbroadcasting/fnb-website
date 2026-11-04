@@ -1,0 +1,5 @@
+site_content.publish:
+  title: 'Publish static site'
+  route_name: site_content.publish
+  base_route: system.admin_content
+  weight: 20

@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+# Check capabilities before passing flags that an older Docker CLI may misread.
+if ! docker compose version >/dev/null 2>&1; then
+  echo 'Docker Compose plugin is missing or cannot run. Verify: docker compose version' >&2
+  echo 'Install/update the Docker Compose plugin: https://docs.docker.com/compose/install/linux/' >&2
+  exit 1
+fi
+COMPOSE_HELP="$(docker compose --help)"
+UP_HELP="$(docker compose up --help)"
+supported=1
+case "$COMPOSE_HELP" in *--env-file*) ;; *) supported=0 ;; esac
+case "$UP_HELP" in *--wait*) ;; *) supported=0 ;; esac
+if [ "$supported" -eq 0 ]; then
+  echo 'Docker Compose is too old: this site requires --env-file and up --wait support.' >&2
+  echo 'Update the Docker Compose plugin: https://docs.docker.com/compose/install/linux/' >&2
+  exit 1
+fi
+if [ "${1:-}" = --check ] && [ "$#" -eq 1 ]; then exit 0; fi
+[ -s .secrets/runtime.env ] || { echo 'Run startup-site.sh to configure this checkout first.' >&2; exit 1; }
+exec docker compose --env-file "$PWD/.secrets/runtime.env" -f "$PWD/compose.yaml" "$@"

@@ -1,0 +1,11 @@
+name: First Nations Broadcasting
+type: theme
+description: 'Editorial theme for First Nations Broadcasting.'
+core_version_requirement: ^11
+base theme: false
+libraries:
+  - fnb/global
+regions:
+  header: Header
+  content: Content
+  footer: Footer

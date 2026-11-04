@@ -1,0 +1,17 @@
+# Commit non-secret destination settings only; credentials use environment/task roles.
+aws:
+  region: ap-southeast-2
+  bucket: ''
+  prefix: ''
+  cloudfront_distribution_id: ''
+site:
+  public_url: http://localhost:8080
+  source_url: http://app:8080
+  source_host: localhost
+publish:
+  enabled: false
+  delete_obsolete_files: true
+  allow_bucket_root: false
+  minimum_pages: 1
+  maximum_pages: 2000
+  maximum_assets: 10000

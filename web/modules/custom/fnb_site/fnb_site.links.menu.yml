@@ -1,0 +1,5 @@
+fnb_site.stream_settings:
+  title: 'FNB live stream players'
+  description: 'Configure HLS proxy URLs for the Radio and Television page player templates.'
+  route_name: fnb_site.stream_settings
+  parent: system.admin_config_media

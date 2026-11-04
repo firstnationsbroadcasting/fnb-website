@@ -1,0 +1,25 @@
+# First Nations Broadcasting — Drupal rebuild
+
+This is a single-language Drupal 11.4.11 project for the public First Nations Broadcasting site. It reproduces the local page hierarchy and editorial content for Broadcasting, Production, Radio, Television, About, Sponsorship and Contact. The supplied brief excludes external anchor links. The theme and page layouts are reconstructed in authored Twig/CSS/JS; the source is Squarespace, so its private CMS theme was not transferred. Source-owned brand, station, campaign, app, profile, community and section background images are localized. Background asset provenance is recorded in `web/themes/custom/fnb/assets/source/README.md`. YouTube videos are stored as dedicated components and rendered through privacy-enhanced player URLs; social feeds and outbound destinations are omitted.
+
+## Local runtime
+
+Use Docker Compose with the project scripts. Run `./install-site.sh` once for a fresh local installation; it generates private runtime secrets and sets the administrator username and password to `admin`. `start.sh` is the normal non-destructive start; `shutdown-site.sh` stops services while preserving data. The local URL is http://localhost:8080. Composer dependencies are locked in `composer.lock`; base images are pinned in `Dockerfile` and `compose.yaml`. `build/provenance.json` records the core/image/lock provenance.
+
+Do not use `startup-site.sh` on an empty project: it is a replacement restore operation and replaces this project's containers and data after validation. `restore.sh` restores an existing verified archive into a new directory. Use `backup.sh` to create portable database, uploaded-file and source backups.
+
+## Editorial model
+
+`fnb_site` defines the FNB page content type and seeds seven page nodes. The enabled `site_content` module migrates each page into parent content blocks with ordered, reusable child components. A parent can have an optional managed background image and a responsive grid; child blocks choose 25%, 50%, 75% or 100% width and flow into two columns on tablets and one column on phones. Blocks without a background image stay transparent so their parent background shows through. Image backgrounds cover the viewport width and grow to the height of their parent block. Text components use CKEditor 5. The dedicated **YouTube video** bundle stores a video URL and optional rich text above and below the player; YouTube iframes are rendered by the component template, not authored in rich-text HTML.
+
+On the homepage, the Live Television parent keeps its full-width background image and places the YouTube component beside a separate rich-text component at 50% width each. Services use a Services grid parent with four 25% service-card components. The same ordered child list can be extended with further text or YouTube components.
+
+Create reusable blocks in Drupal’s Content blocks library at `/admin/content/block`; parent blocks reference and order existing child components, with a width selector on each child. The site header and footer are shared content blocks referenced through Drupal state. Edit controls show a pencil icon only; the page’s top-level layout wrapper has no edit control, while actual content blocks and the shared header/footer remain editable. The `site_editor` role can edit pages and components, save Draft revisions, preview its drafts and publish the selected page with nested/shared components. The original page aliases are preserved.
+
+## Static delivery and deployment
+
+`config/static-publish.yml` starts disabled. Export/download and S3 actions require the schema-specific static exporter integration to be completed. No AWS bucket, credentials or live destination is configured. `docs/DEPLOYMENT.md` describes the ECS/RDS/shared-storage deployment pattern. Credentials must be supplied through environment variables or task roles, never committed.
+
+## Theme and source inventory
+
+Theme files are in `web/themes/custom/fnb`. The inventory and local aliases are documented in `docs/source-inventory.md`. Source-owned images are bundled in `web/themes/custom/fnb/assets/source/`; the authored CSS uses a system font stack and structured YouTube components use privacy-enhanced player URLs. Radio and TV pages render reusable HLS player components. Configured controls call the documented `runStream` or `playVideo` APIs, and HLS player libraries load only on the matching page. Live stream URLs, player IDs, button colors and TV container widths are imported from the source pages and stored in Drupal configuration. Administrators can change them at `/admin/config/media/fnb-streams`. Radio endpoints respond with CORS enabled. The TV stream host currently allows the original First Nations Broadcasting origin, so its CORS policy must allow the Drupal deployment origin for browser playback; two channel feeds (Darwin TV and Business TV) currently return upstream 404 responses. The original two podcast players and short station audio samples are not included because portable audio files were not available. External social feeds and anchor links are intentionally omitted.

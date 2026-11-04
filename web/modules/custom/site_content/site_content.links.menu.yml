@@ -1,0 +1,6 @@
+site_content.publish:
+  title: 'Publish static site'
+  description: 'Export published pages or publish the static website to S3.'
+  route_name: site_content.publish
+  parent: system.admin_content
+  weight: 20

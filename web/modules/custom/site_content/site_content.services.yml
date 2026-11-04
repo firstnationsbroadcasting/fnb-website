@@ -1,0 +1,10 @@
+services:
+  site_content.draft_preview_subscriber:
+    class: Drupal\site_content\EventSubscriber\DraftPreviewSubscriber
+    tags:
+      - { name: event_subscriber }
+  site_content.draft_preview_request_policy:
+    class: Drupal\site_content\DraftPreviewRequestPolicy
+    arguments: ['@current_user']
+    tags:
+      - { name: dynamic_page_cache_request_policy }

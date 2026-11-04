@@ -1,0 +1,17 @@
+/.secrets/
+/backups/
+/vendor/
+/web/core/
+/web/modules/contrib/
+/web/themes/contrib/
+/web/sites/default/files/
+/private/
+**/__pycache__/
+*.pyc
+.DS_Store
+/docker/rds-global-bundle.pem
+/docker/.rds-ca.*
+/build/dependencies/
+.env
+/.editorconfig
+/.gitattributes

@@ -1,0 +1,101 @@
+<?php
+use Drupal\block_content\BlockContentInterface;
+use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\Access\AccessResult;
+
+function site_content_field_widget_single_element_form_alter(array &$element, \Drupal\Core\Form\FormStateInterface $form_state, array $context): void {
+  $field = $context['items']->getFieldDefinition();
+  if (!in_array($field->getName(), ['field_site_sections', 'field_sc_items'], TRUE) || $field->getSetting('target_type') !== 'block_content') return;
+  $block = $element['target_id']['#default_value'] ?? NULL;
+  if (!$block instanceof BlockContentInterface || $block->isNew()) return;
+  $access = $block->access('update', NULL, TRUE);
+  \Drupal\Core\Cache\CacheableMetadata::createFromObject($access)->applyTo($element);
+  if (!$access->isAllowed()) return;
+  $element['#prefix'] = ($element['#prefix'] ?? '') . '<div class="sc-reference-editor">';
+  $element['#suffix'] = '</div>' . ($element['#suffix'] ?? '');
+  $element['component_edit'] = [
+    '#type' => 'link',
+    '#title' => t('Edit component ↗'),
+    '#url' => $block->toUrl('edit-form', ['language' => \Drupal\site_content\Multilingual::language(), 'query' => ['destination' => \Drupal::service('redirect.destination')->get()]]),
+    '#attributes' => ['class' => ['sc-reference-edit-link'], 'target' => '_blank', 'rel' => 'noopener', 'title' => t('Edit @name in a new tab', ['@name' => $block->label()])],
+    '#weight' => 10,
+  ];
+  $element['#attached']['library'][] = 'site_content/reference_edit';
+}
+
+function site_content_field_widget_complete_form_alter(array &$field_widget_complete_form, \Drupal\Core\Form\FormStateInterface $form_state, array $context): void {
+  foreach (\Drupal\Core\Render\Element::children($field_widget_complete_form['widget']) as $delta) {
+    $row = &$field_widget_complete_form['widget'][$delta];
+    if (!isset($row['component_edit'], $row['_actions']['delete'])) { unset($row); continue; }
+    $edit = $row['component_edit'];
+    $edit['#title'] = t('Edit');
+    $edit['#attributes']['class'][] = 'button';
+    $edit['#weight'] = -10;
+    $row['_actions']['component_edit'] = $edit;
+    $row['_actions']['#prefix'] = '<div class="sc-reference-actions">';
+    $row['_actions']['#suffix'] = '</div>';
+    unset($row['component_edit'], $row);
+  }
+}
+
+/** Defaults empty editorial text widgets to the structured FNB text format. */
+function site_content_form_alter(array &$form, \Drupal\Core\Form\FormStateInterface $form_state, string $form_id): void {
+  $form_object = $form_state->getFormObject();
+  if (!$form_object || !method_exists($form_object, 'getEntity')) return;
+  $entity = $form_object->getEntity();
+  if (!$entity instanceof BlockContentInterface || !in_array($entity->bundle(), ['site_component', 'site_youtube'], TRUE)) return;
+  $fields = $entity->bundle() === 'site_youtube' ? ['field_yt_above', 'field_yt_below'] : ['field_sc_content'];
+  foreach ($fields as $field_name) {
+    if (!$entity->hasField($field_name) || !$entity->get($field_name)->isEmpty()) continue;
+    if (isset($form[$field_name]['widget'][0]['format']['format']['#options']['fnb_editorial'])) {
+      $form[$field_name]['widget'][0]['format']['format']['#default_value'] = 'fnb_editorial';
+    }
+  }
+}
+
+function site_content_field_widget_single_element_moderation_state_default_form_alter(array &$element, \Drupal\Core\Form\FormStateInterface $form_state, array $context): void {
+  $entity = $context['items']->getEntity();
+  if (!in_array($entity->bundle(), ['fnb_page', 'site_component', 'site_youtube'], TRUE)) return;
+  if (isset($element['state']['#options']['draft'])) {
+    $element['state']['#default_value'] = 'draft';
+    $element['state']['#title'] = t('Save as');
+    $element['state']['#description'] = t('Draft keeps the published version unchanged. Choose Published when this item is ready. This choice publishes only this item. To publish a saved page with its component drafts, use Publish page and its components on the website.');
+  }
+}
+
+function site_content_entity_build_defaults_alter(array &$build, EntityInterface $entity, $view_mode): void {
+  if (\Drupal::currentUser()->hasPermission('preview site drafts')) $build['#cache']['max-age'] = 0;
+}
+
+function site_content_node_access(\Drupal\node\NodeInterface $node, $operation, AccountInterface $account) {
+  if ($operation === 'view' && \Drupal\site_content\DraftPreview::enabled() && $account->id() === \Drupal::currentUser()->id() && $node->access('update', $account)) {
+    return AccessResult::allowed()->setCacheMaxAge(0);
+  }
+  return AccessResult::neutral();
+}
+
+/** Implements hook_theme(). */
+function site_content_theme($existing, $type, $theme, $path): array {
+  return [
+    'site_content_component' => [
+      'variables' => ['content' => [], 'after_content' => [], 'components' => [], 'layout' => 'default', 'width' => '100', 'youtube_url' => NULL, 'background_url' => NULL, 'label' => '', 'edit_url' => NULL, 'chrome' => NULL, 'logged_in' => FALSE],
+      'template' => 'site-content-component',
+      'path' => \Drupal::service('extension.list.module')->getPath('site_content') . '/templates',
+    ],
+  ];
+}
+
+/** Implements hook_preprocess_page(). */
+function site_content_preprocess_page(array &$variables): void {
+  $variables['site_content_header'] = \Drupal\site_content\ComponentRenderer::shared('header');
+  $variables['site_content_footer'] = \Drupal\site_content\ComponentRenderer::shared('footer');
+  $variables['site_content_editor_controls'] = \Drupal\site_content\DraftPreview::controls();
+}
+
+/** Implements hook_preprocess_node(). */
+function site_content_preprocess_node(array &$variables): void {
+  $node = $variables['node'] ?? NULL;
+  if (!$node instanceof \Drupal\node\NodeInterface || $node->bundle() !== 'fnb_page') return;
+  $variables['site_content_sections'] = \Drupal\site_content\ComponentRenderer::forPage($node);
+}

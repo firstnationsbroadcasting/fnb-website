@@ -1,0 +1,22 @@
+**/.git
+vendor
+web/core
+web/sites/default/files
+web/sites/default/settings.ddev.php
+.secrets
+backups
+private
+.ddev
+tools
+
+.env
+
+# Always fetch the current public AWS trust bundle during image build.
+docker/rds-global-bundle.pem
+docker/.rds-ca.*
+
+# Legacy generated dependency archives are not build inputs.
+build/dependencies
+
+**/__pycache__
+**/*.pyc

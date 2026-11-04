@@ -1,0 +1,226 @@
+<?php
+
+use Drupal\node\Entity\NodeType;
+use Drupal\node\Entity\Node;
+use Drupal\path_alias\Entity\PathAlias;
+use Drupal\filter\Entity\FilterFormat;
+
+function fnb_site_install(): void {
+  if (!FilterFormat::load('fnb_editorial')) {
+    FilterFormat::create([
+      'format' => 'fnb_editorial',
+      'name' => 'FNB editorial',
+      'roles' => ['administrator'],
+      'filters' => [
+        'filter_html' => ['status' => TRUE, 'weight' => -10, 'settings' => ['allowed_html' => '<a href hreflang> <em> <strong> <cite> <blockquote cite> <code> <ul> <ol start> <li> <dl> <dt> <dd> <h2 id> <h3 id> <h4 id> <p class> <div class> <section class> <span class> <aside class> <article class> <img src alt width height loading class> <iframe src title width height loading allow allowfullscreen referrerpolicy class> <br> <hr> <figure class> <figcaption>', 'filter_html_help' => TRUE, 'filter_html_nofollow' => FALSE]],
+        'filter_autop' => ['status' => TRUE, 'weight' => 0],
+        'filter_htmlcorrector' => ['status' => TRUE, 'weight' => 10],
+      ],
+    ])->save();
+  }
+  if (!NodeType::load('fnb_page')) {
+    NodeType::create(['type' => 'fnb_page', 'name' => 'FNB page', 'new_revision' => TRUE, 'display_submitted' => FALSE])->save();
+  }
+  $type = NodeType::load('fnb_page');
+  $type->setDisplaySubmitted(FALSE);
+  $type->save();
+  $field = \Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'body');
+  if (!$field) {
+    $field = \Drupal\field\Entity\FieldStorageConfig::create(['field_name' => 'body', 'entity_type' => 'node', 'type' => 'text_with_summary', 'cardinality' => 1, 'translatable' => TRUE]);
+    $field->save();
+  }
+  if ($field && !\Drupal\field\Entity\FieldConfig::loadByName('node', 'fnb_page', 'body')) {
+    \Drupal\field\Entity\FieldConfig::create(['field_storage' => $field, 'bundle' => 'fnb_page', 'label' => 'Page content', 'settings' => ['display_summary' => FALSE]])->save();
+  }
+  $view = \Drupal\Core\Entity\Entity\EntityViewDisplay::load('node.fnb_page.default') ?: \Drupal\Core\Entity\Entity\EntityViewDisplay::create(['targetEntityType' => 'node', 'bundle' => 'fnb_page', 'mode' => 'default', 'status' => TRUE]);
+  $view->setComponent('body', ['type' => 'text_default', 'label' => 'hidden']);
+  $view->save();
+  $form = \Drupal\Core\Entity\Entity\EntityFormDisplay::load('node.fnb_page.default') ?: \Drupal\Core\Entity\Entity\EntityFormDisplay::create(['targetEntityType' => 'node', 'bundle' => 'fnb_page', 'mode' => 'default', 'status' => TRUE]);
+  $form->setComponent('body', ['type' => 'text_textarea', 'weight' => 10]);
+  $form->save();
+  if ($main_block = \Drupal\block\Entity\Block::load('fnb_main_content')) { $main_block->delete(); }
+  if (!\Drupal\block\Entity\Block::load('fnb_page_title')) {
+    \Drupal\block\Entity\Block::create(['id' => 'fnb_page_title', 'theme' => 'fnb', 'region' => 'content', 'plugin' => 'page_title_block', 'status' => TRUE, 'provider' => 'core', 'weight' => -10, 'visibility' => []])->save();
+  }
+  $pages = [
+    ['title' => 'First Nations Broadcasting', 'alias' => '/first-nations-broadcasting', 'body' => '<p class="eyebrow">Darwin · Northern Territory</p><p class="lead">A leading Indigenous content producer based in Darwin, with television channels and radio stations sharing First Nations voices, community stories and culture.</p><aside class="advisory">Aboriginal and Torres Strait Islander viewers are advised that these programs may contain images, voices and names of deceased persons.</aside><section class="channel-grid"><article class="channel-card"><p class="eyebrow">Television</p><h2>First Nations TV</h2><p>Local, regional and remote people, communities, leaders and groups share their stories through First Nations television.</p></article><article class="channel-card"><p class="eyebrow">Television</p><h2>Tourism TV</h2><p>Explore cultural landscapes, guided tours, walking trails and tourism experiences from across Australia.</p></article></section><section><h2>First Nations Radio</h2><p>Community radio supports Indigenous employment, culture, music, artists, news, information and interviews across more than 30 Indigenous languages.</p></section><section><h2>Our services</h2><div class="card-grid"><article class="channel-card"><h3>Production</h3><p>Video production for commercials, films, online streaming, corporate videos and more.</p></article><article class="channel-card"><h3>Outside broadcasting</h3><p>Bring your event to audiences with live outside broadcasting.</p></article><article class="channel-card"><h3>Training</h3><p>Broadcasting training across television, radio and online media.</p></article><article class="channel-card"><h3>Advertising</h3><p>Connect with the local community through broadcast and digital advertising.</p></article></div></section>'],
+    ['title' => 'Production', 'alias' => '/production', 'body' => '<p class="eyebrow">Sea Eagle Productions</p><p class="lead">An award-winning digital production facility creating radio, television, YouTube and website productions.</p><h2>From concept to creative</h2><p>Our team works across audio and television, films, documentaries, series, music clips and corporate presentations. We work with Aboriginal, Torres Strait Islander and non-Aboriginal clients in private and public sectors.</p><p>Our studios bring together green-screen production, digital 4K cameras, editing suites, LED lighting and digital audio recording.</p><h2>Language services</h2><p>Translation services are available for more than 40 Aboriginal languages.</p>'],
+    ['title' => 'Radio', 'alias' => '/radio', 'body' => '<p class="lead">Community radio, music, news and local voices from across the Top End.</p><section class="channel-grid"><article class="channel-card"><h2>First Nations Radio</h2><p>Darwin community radio focused on Indigenous employment, culture, music, artists, news, information and interviews.</p></article><article class="channel-card"><h2>First Nations Radio National</h2><p>National programming and community information, including weather and emergency warnings in Indigenous languages.</p></article><article class="channel-card"><h2>First Nations Digital</h2><p>A digital radio station sharing First Nations voices and programming.</p></article><article class="channel-card"><h2>Palmerston FM 88</h2><p>Feel-good classics, country, blues, rock and contemporary favourites for Palmerston listeners.</p></article><article class="channel-card"><h2>Darwin FM 91.5</h2><p>Dance and electronic music, local presenters and programs for Darwin audiences.</p></article></section>'],
+    ['title' => 'Television', 'alias' => '/television', 'body' => '<aside class="advisory">Aboriginal and Torres Strait Islander viewers are advised that these programs may contain images, voices and names of deceased persons.</aside><p class="lead">Local television featuring First Nations stories, communities and culture.</p><section class="channel-grid"><article class="channel-card"><h2>First Nations TV · Channel 4</h2><p>Free-to-air television featuring Aboriginal and Torres Strait Islander content, documentaries, films, festivals, community events, sport and news.</p></article><article class="channel-card"><h2>Darwin TV · Channel 41</h2><p>Local movies, personalities, programs and stories for the Darwin community.</p></article><article class="channel-card"><h2>Tourism TV</h2><p>A visual journey through tourism experiences, cultural landscapes, guided tours and destinations.</p></article><article class="channel-card"><h2>Business TV</h2><p>Cultural programs covering business, science, technology, learning, cooking, painting and music.</p></article></section>'],
+  ];
+  foreach ($pages as $page) {
+    $title = $page['title'];
+    $alias = $page['alias'];
+    $body = $page['body'];
+    $existing = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => $title]);
+    if ($existing) {
+      $node = reset($existing);
+      $node->set('body', ['value' => $body, 'format' => 'fnb_editorial'])->save();
+      continue;
+    }
+    $node = Node::create(['type' => 'fnb_page', 'title' => $title, 'status' => 1, 'body' => ['value' => $body, 'format' => 'fnb_editorial']]);
+    $node->save();
+    PathAlias::create(['path' => '/node/' . $node->id(), 'alias' => $alias, 'langcode' => 'en'])->save();
+  }
+  // These are public internal pages linked from the original site's content
+  // and footer, even though Squarespace does not show them in its main menu.
+  $additional_pages = [
+    ['title' => 'About', 'alias' => '/about', 'body' => '<div class="split-feature about-feature"><img src="/themes/custom/fnb/assets/source/brand-light.webp" alt="First Nations Broadcasting"><div><p class="eyebrow">About</p><p class="lead">First Nations Broadcasting is Australia’s largest television and radio broadcaster with its own production company.</p><p>First Nations Broadcasting is unique in that it is one hundred percent Aboriginal owned and operated, providing a broad range of local and national Aboriginal and Torres Strait Islander stories, film, television and radio programmes. The dedicated News program is shared across the Indigenous broadcasting sector and mainstream broadcasters.</p><p>The content produced and broadcast is primarily for Aboriginal and Torres Strait Islander peoples and audiences across the country and online.</p><p><a href="/contact">Contact us</a></p></div></div>'],
+    ['title' => 'Advertising & Sponsorship', 'alias' => '/sponsorship', 'body' => '<section class="feature-section sponsorship-page"><p class="eyebrow">Work with us</p><h2>Advertising &amp; Sponsorship Opportunities</h2><p class="lead">To discuss advertising and sponsorship opportunities, please call Mike on <a href="tel:+61412295707">0412 295 707</a> or email <a href="mailto:mike@mediaandsponsorshipsales.com.au">mike@mediaandsponsorshipsales.com.au</a>.</p></section>'],
+    ['title' => 'Contact', 'alias' => '/contact', 'body' => '<section class="feature-section contact-page"><p class="eyebrow">First Nations Broadcasting · Darwin</p><h2>Contact us.</h2><p><a href="mailto:info@fnb.media">info@fnb.media</a></p><p><a href="tel:+61889437900">(08) 8943 7900</a></p><p>38–40, 21 Cavenagh Street, Darwin<br>Northern Territory, 0801</p></section>'],
+  ];
+  foreach ($additional_pages as $page) {
+    $existing = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => $page['title']]);
+    if ($existing) {
+      $node = reset($existing);
+      $node->set('body', ['value' => $page['body'], 'format' => 'fnb_editorial'])->save();
+      continue;
+    }
+    $node = Node::create(['type' => 'fnb_page', 'title' => $page['title'], 'status' => 1, 'body' => ['value' => $page['body'], 'format' => 'fnb_editorial']]);
+    $node->save();
+    PathAlias::create(['path' => '/node/' . $node->id(), 'alias' => $page['alias'], 'langcode' => 'en'])->save();
+  }
+  fnb_site_refresh_media_sections();
+  \Drupal::configFactory()->getEditable('system.site')->set('page.front', '/first-nations-broadcasting')->save();
+}
+
+/** Refreshes the source-specific page sections using localized images and media embeds. */
+function fnb_site_refresh_media_sections(): void {
+  $source = '/themes/custom/fnb/assets/source/';
+  $embed = static function (string $id, string $title): string {
+    $id = preg_match('/^[A-Za-z0-9_-]{11}$/', $id) ? $id : '';
+    if (!$id) { return ''; }
+    return '<div class="media-frame"><iframe src="https://www.youtube-nocookie.com/embed/' . $id . '" title="' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+  };
+  $overrides = [
+    'First Nations Broadcasting' => '<div class="landing-intro"><p class="eyebrow">Darwin · Northern Territory</p><p class="lead">First Nations Broadcasting is a leading Indigenous content producer based in Darwin, Northern Territory with four television channels and five radio stations specializing in digital television and social media production.</p></div><section class="feature-section"><div class="section-heading"><p class="eyebrow">Our story</p><h2>First Nations Broadcasting</h2></div>' . $embed('fZXnn2o4mVA', 'First Nations Broadcasting show reel') . '</section><section class="campaign-grid"><article class="campaign-card campaign-naidoc"><div><p class="eyebrow">NAIDOC 2026</p><h2>50 Years Deadly</h2><p>Celebrate a week of recognition and reflection on the enduring cultures, histories, and contributions of Aboriginal and Torres Strait Islander peoples. Across communities nationwide, events, ceremonies, and cultural activities provide opportunities to share knowledge, honour traditions, and celebrate First Nations voices.</p><p>Held during NAIDOC Week, this period encourages learning, connection, and meaningful engagement with Aboriginal and Torres Strait Islander cultures.</p></div>' . $embed('0O39HdHqX8E', 'NAIDOC 2026 Events in Darwin') . '</article><article class="campaign-card campaign-croctober"><div><p class="eyebrow">Every night from 7.30 at Darwin TV 41</p><h2>Croctober</h2></div>' . $embed('YpunIHM52ec', 'Croctober on Darwin TV') . '</article></section><section class="feature-section television-feature"><div class="section-heading"><p class="eyebrow">Live television</p><h2>First Nations TV and Tourism TV</h2><p class="lead">Live TV now available anytime, anywhere. Experience live-streaming First Nations TV and Tourism TV through our website. Unlike on-demand platforms, live TV keeps you connected in real time with authentic Indigenous culture, community events and regional highlights—broadcast as they happen. Stay in the moment with stories and sights you will not find anywhere else.</p></div>' . $embed('UIbW5tvuhz0', 'First Nations TV and Tourism TV online') . '</section><section class="profile-feature"><img src="' . $source . 'profile-michael.webp" alt="Michael at the First Nations Radio studio"><div><p class="eyebrow">First Nations Radio</p><h2>Broadcaster Profile · Michael</h2><blockquote>“I really enjoy working at First Nations Radio as they have given me training and an understanding how important community radio is. I never thought that there’s so much going on in an Aboriginal Community Radio Station just for the communities.”</blockquote><p>— Michael, Broadcaster</p></div></section><section class="social-studio"><img src="' . $source . 'studio.webp" alt="First Nations Broadcasting digital studio"><div><p class="eyebrow">First Nations Broadcasting Digital</p><h2>Social media and live podcast studio</h2><p>A social media live podcast studio for First Nations stories, conversation and community broadcasting.</p></div></section><section class="feature-section"><div class="section-heading"><p class="eyebrow">Sea Eagle Productions</p><h2>Latest production</h2><p>Films, community stories and television production from the Sea Eagle Productions team.</p></div><div class="video-grid">' . $embed('IRHj1lmFuDE', 'Senator Malarndirri McCarthy interview') . $embed('9jkCXwM7Pr4', 'National Apology Day promo') . $embed('qC_w5OlTP7Q', 'ALPA first female Chairperson') . $embed('hO5mECkxRQM', 'Darwin Aboriginal Art Fair 2024') . '</div></section><section class="app-promotions"><div class="section-heading"><p class="eyebrow">Listen anywhere</p><h2>Your favourite radio stations are now available on mobile</h2></div><div class="app-grid"><article class="radio-app-card"><h3>First Nations Radio</h3><p>You can now tune in to First Nations Radio wherever you are, whenever you want with the First Nations Radio app. Don’t miss out the latest news, favourite programs, and First Nations music.</p></article><article class="xstream-app-card"><h3>Get the party started!</h3><p>You can now tune in to Darwin XStream Radio 91.5FM through our mobile app and listen to your favourite electronic and dance music non-stop 24/7.</p></article><article class="palmerston-app-card"><h3>Good ol’ classics</h3><p>Be transported back in time and reminisce the old days with the very best of classic music in Palmerston FM 88.</p></article></div></section><section class="photo-gallery"><div class="section-heading"><p class="eyebrow">Campaigns and people</p><h2>From First Nations Broadcasting</h2></div><div class="gallery-grid">' . implode('', array_map(static fn($file, $alt) => '<img loading="lazy" src="' . $source . $file . '" alt="' . $alt . '">', ['profile-michael.webp','naidoc.webp','channels.webp','croctober.webp','radio-profile.webp','community-event.PNG'], ['Michael broadcasting at First Nations Radio','First Nations Radio mobile app promotion','Palmerston FM 88 mobile app promotion','Croctober campaign artwork','Central Australian landscape','Community performers at an event'])) . '</div></section><section class="feature-section"><div class="section-heading"><p class="eyebrow">Latest news</p><h2>NT ASEAN Business Gathering</h2></div><article class="news-feature"><img loading="lazy" src="' . $source . 'community-event.PNG" alt="Community performers at an event"><p><p>Australia-Indonesia Business Council NT, together with co-hosts Charles Darwin University, the Department of Foreign Affairs and Trade and the Australian Institute of International Affairs NT, gathered at CDU for the NT Business Networking End of Year Gathering.</p></article></section><section class="services-section"><div class="section-heading"><p class="eyebrow">What we do</p><h2>Services</h2></div><div class="service-grid"><article><img loading="lazy" src="' . $source . 'studio.webp" alt=""><h3>Production</h3><p>We offer a one-stop shop for all your video production needs: commercials, films, online streaming, corporate videos and more.</p></article><article><img loading="lazy" src="' . $source . 'gallery-01.webp" alt=""><h3>Outside broadcasting</h3><p>Let the people know about your event live. We can come to your event and promote it as it happens.</p></article><article><img loading="lazy" src="' . $source . 'gallery-02.webp" alt=""><h3>Indigenous Broadcasting Training Program</h3><p>The Indigenous Broadcasting Training Program teaches and prepares trainees in all areas of broadcasting in TV, radio and online.</p></article><article><img loading="lazy" src="' . $source . 'gallery-03.webp" alt=""><h3>Advertising</h3><p>Get in touch with our sales team and see how we can help promote your business.</p></article></div></section>',
+    'Production' => '<div class="split-feature production-feature"><img src="' . $source . 'sea-eagle-logo.webp" alt="Sea Eagle Productions logo"><div><p class="eyebrow">Sea Eagle Productions</p><p class="lead">An award-winning digital production facility creating radio, television, YouTube and website content.</p><p>Our studios and team produce films, documentaries, television series, music videos and corporate presentations for Aboriginal, Torres Strait Islander and non-Aboriginal clients.</p><p>We also provide translation services for more than 40 Aboriginal languages.</p></div></div><section class="feature-section"><div class="section-heading"><p class="eyebrow">Watch now</p><h2>Latest production</h2></div><div class="video-grid">' . $embed('IRHj1lmFuDE', 'Senator Malarndirri McCarthy interview') . $embed('9jkCXwM7Pr4', 'National Apology Day promo') . $embed('qC_w5OlTP7Q', 'ALPA first female Chairperson') . $embed('hO5mECkxRQM', 'Darwin Aboriginal Art Fair 2024') . '</div></section>',
+    'Radio' => '<div class="section-heading"><p class="eyebrow">Listen across the Top End</p><p class="lead">Community radio, music, news and local voices from Darwin and across the Northern Territory.</p><p>Our stations support Aboriginal and Torres Strait Islander communities through Indigenous employment, culture, music, news, information and programming in more than 30 Indigenous languages.</p></div><section class="station-grid radio-stations"><article><img src="' . $source . 'logo-radio.webp" alt="First Nations Radio logo"><h2>First Nations Radio</h2><p>First Nations Radio is Darwin’s most listened-to Aboriginal-owned and controlled community radio station. It focuses on Indigenous employment and the promotion of Aboriginal and Torres Strait Islander peoples, communities and culture. The station shares more than 30 Indigenous languages, music, artists, news, information and interviews, supports Indigenous skills development, and creates Indigenous cultural content.</p></article><article><img src="' . $source . 'logo-radio-national.webp" alt="First Nations Radio National logo"><h2>First Nations Radio National · VAST Channel 913</h2><p>First Nations Radio National broadcasts around the clock on VAST satellite channel 913. Its programming is freely accessible to 2,400 Aboriginal and Torres Strait Islander communities across Australia. Content includes Indigenous music and programs, community service announcements, bushfire, cyclone and flood warnings in Indigenous languages, national weather, news and information in more than 30 Indigenous languages.</p></article><article><img src="' . $source . 'logo-radio-digital.webp" alt="First Nations Digital Radio logo"><h2>First Nations Digital</h2><p>Listen to Darwin’s latest First Nations radio station, First Nations Digital, sharing First Nations voices and programming with the community.</p></article><article><img src="' . $source . 'logo-palmerston.webp" alt="Palmerston FM 88 logo"><h2>Palmerston FM 88 · Cruise 88</h2><p>Cruise 88 Palmerston brings listeners favourite classic hits, more music and less talk for audiences of all ages. The playlist ranges from classic hits, country, blues and rock to contemporary, funky and pop-rock favourites, alongside local news, information, sport and events.</p></article><article><img src="' . $source . 'logo-darwin-fm.webp" alt="Darwin FM 91.5 logo"><h2>XStream Radio · Darwin FM 91.5</h2><p>XStream Radio Darwin FM 91.5 serves Darwin audiences with a dance and techno music format. Its programs reach office workers and outdoor work sites across the broadcast area. Popular programs include Matt Burn’s nationally broadcast FUSIO and DJ shows on Friday and Saturday nights.</p></article></section>',
+    'Television' => '<aside class="advisory">Aboriginal and Torres Strait Islander viewers are advised that these programs may contain images, voices and names of deceased persons.</aside><div class="section-heading"><p class="eyebrow">Local television, culture and community</p><p class="lead">Four television channels share First Nations stories, local programs and experiences from Darwin, the Northern Territory and around the world.</p></div><section class="station-grid tv-stations"><article><img src="' . $source . 'logo-first-nations-tv.webp" alt="First Nations TV logo"><h2>First Nations TV · Channel 4</h2><p>Darwin’s local First Nations television channel broadcasts Aboriginal and Torres Strait Islander content around the clock. Programming features local, regional and remote people, communities and leaders, with stories, documentaries, films, major Indigenous festivals, community and regional events, sport and news. Sea Eagle Productions creates much of the channel’s content in-house.</p></article><article><img src="' . $source . 'logo-darwin-tv.webp" alt="Darwin TV Channel 41 logo"><h2>Darwin TV · Channel 41</h2><p>Darwin TV brings the local community movies, familiar personalities, favourite programs and coverage of what is happening around Darwin and the Northern Territory. Its schedule is programmed for local viewers, with local television and local content.</p></article><article><img src="' . $source . 'logo-tourism-tv.webp" alt="Tourism TV logo"><h2>Tourism TV</h2><p>Based in Darwin, Tourism TV presents tourism experiences and operators from Australia and around the world. Viewers can explore cultural landscapes, guided tours, walking trails, food and local products—from North East Arnhem Land and the Sydney Harbour Bridge Walk to the Daintree, Tasmania, central Australia and the Coorong, as well as destinations in Europe, the Galápagos, Antarctica and Africa.</p></article><article><img src="' . $source . 'logo-business-tv.webp" alt="Business TV logo"><h2>Business TV</h2><p>Business TV offers cultural programming for viewers of all ages, including business documentaries and school programs about science, technology and space. Its programs also teach painting, cooking nutritious meals, literacy and numeracy, singing and playing musical instruments.</p></article></section><section class="feature-section"><div class="section-heading"><p class="eyebrow">Live television</p><h2>First Nations TV and Tourism TV</h2><p class="lead">Watch live television and stay connected to First Nations culture, community events and regional stories.</p></div>' . $embed('UIbW5tvuhz0', 'First Nations TV and Tourism TV online') . '</section>',
+  ];
+  foreach ($overrides as $title => $body) {
+    $nodes = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => $title]);
+    if ($nodes) { $node = reset($nodes); $node->set('body', ['value' => $body, 'format' => 'fnb_editorial'])->save(); }
+  }
+  // Restore homepage sections that were lost in the first partial collection:
+  // podcast/audio labels, individual station entries, contact prompt and
+  // supporter attribution. Social posts remain represented by the local image
+  // gallery because external feeds are outside the requested scope.
+  $homepage = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => 'First Nations Broadcasting']);
+  if ($homepage) {
+    $node = reset($homepage);
+    $append = '<section class="podcast-section"><div class="section-heading"><p class="eyebrow">Online safety</p><h2>Listen now for tips on how stay safe online</h2><p>Act Now, Stay Secure 1 Podcast</p><p>Act Now Stay Secure - 2 Podcast</p><p class="media-note">The original podcast embeds are shown as labelled audio slots because their source player files are not exposed as portable media.</p></div></section>';
+    $append .= '<section class="homepage-stations"><div class="section-heading"><p class="eyebrow">Listen live</p><h2>Radio Stations</h2><p>Click on your favourite station to listen live.</p></div><div class="station-logo-grid">';
+    foreach ([['logo-radio.webp','First Nations Radio'],['logo-darwin-fm.webp','DarwinFM'],['logo-radio-national.webp','First Nations Radio National'],['logo-palmerston.webp','PalmerstonFM'],['logo-radio-digital.webp','First Nations Digital']] as [$image, $label]) { $append .= '<article><img loading="lazy" src="' . $source . $image . '" alt="' . $label . '"><h3>' . $label . '</h3></article>'; }
+    $append .= '</div></section><section class="homepage-stations"><div class="section-heading"><p class="eyebrow">Watch live</p><h2>Television Stations</h2></div><div class="station-logo-grid">';
+    foreach ([['logo-first-nations-tv.webp','First Nations TV'],['logo-darwin-tv.webp','Darwin TV'],['logo-tourism-tv.webp','Tourism TV'],['logo-business-tv.webp','Business TV']] as [$image, $label]) { $append .= '<article><img loading="lazy" src="' . $source . $image . '" alt="' . $label . '"><h3>' . $label . '</h3></article>'; }
+    $append .= '</div></section><section class="feature-section get-in-touch"><div class="section-heading"><h2>Get in touch!</h2><p>To learn more about our Radio or Television stations, or about outside broadcasting, advertising, production and Indigenous employment, please contact us.</p><p><a class="button" href="/contact">Contact</a></p></div></section><section class="supported-by"><p class="eyebrow">Proudly supported by</p></section>';
+    $value = $node->get('body')->value;
+    if (!str_contains($value, 'class="homepage-stations"')) { $node->set('body', ['value' => $value . $append, 'format' => 'fnb_editorial'])->save(); }
+  }
+}
+
+function fnb_site_update_11001(): void {
+  // Recover a partially completed initial enable and seed missing local pages.
+  fnb_site_install();
+}
+
+function fnb_site_update_11002(): void {
+  // Repair view/form displays for a site whose initial install hook was interrupted.
+  fnb_site_install();
+}
+
+function fnb_site_update_11003(): void {
+  fnb_site_install();
+}
+
+function fnb_site_update_11004(): void {
+  fnb_site_install();
+}
+
+function fnb_site_update_11005(): void {
+  fnb_site_install();
+}
+
+function fnb_site_update_11006(): void {
+  fnb_site_install();
+}
+
+function fnb_site_update_11007(): void {
+  fnb_site_install();
+}
+
+function fnb_site_update_11008(): void {
+  fnb_site_install();
+}
+
+function fnb_site_update_11009(): void {
+  // Refresh source media, mobile app promotions and local image choices.
+  fnb_site_install();
+}
+
+function fnb_site_update_11010(): void {
+  // Refresh service imagery to use source-owned assets.
+  fnb_site_install();
+}
+
+function fnb_site_update_11011(): void {
+  // Finish replacing generic service imagery with source-owned imagery.
+  fnb_site_install();
+}
+
+function fnb_site_update_11012(): void {
+  $config = \Drupal::configFactory()->getEditable('fnb_site.settings');
+  if ($config->isNew()) {
+    $config
+      ->set('radio', [
+        'first_nations_radio' => '',
+        'first_nations_radio_national' => '',
+        'first_nations_digital' => '',
+        'palmerston_fm' => '',
+        'darwin_fm' => '',
+      ])
+      ->set('television', [
+        'first_nations_tv' => '',
+        'darwin_tv' => '',
+        'tourism_tv' => '',
+        'business_tv' => '',
+      ])
+      ->save();
+  }
+}
+
+function fnb_site_update_11013(): void {
+  // Populate the live stream endpoints inspected from the public source pages.
+  \Drupal::configFactory()->getEditable('fnb_site.settings')
+    ->set('radio', [
+      'first_nations_radio' => 'https://stream.radiolarrakia.org/studio1.m3u',
+      'darwin_fm' => 'https://stream.radiolarrakia.org/studio2.m3u',
+      'first_nations_radio_national' => 'https://stream.radiolarrakia.org/studio3.m3u',
+      'palmerston_fm' => 'https://stream.radiolarrakia.org/studio4.m3u',
+      'first_nations_digital' => 'https://stream.radiolarrakia.org/studio5.m3u',
+    ])
+    ->set('television', [
+      'first_nations_tv' => 'https://stream.aboriginalbroadcasting.org/quickroll4/stream_video.cgi/broadcast1/0.m3u8',
+      'darwin_tv' => 'https://stream.aboriginalbroadcasting.org/quickroll4/stream_video.cgi/broadcast4/0.m3u8',
+      'tourism_tv' => 'https://stream.aboriginalbroadcasting.org/quickroll4/stream_video.cgi/broadcast2/0.m3u8',
+      'business_tv' => 'https://stream.aboriginalbroadcasting.org/quickroll4/stream_video.cgi/broadcast3/0.m3u8',
+    ])
+    ->save();
+}
+
+
+function fnb_site_update_11014(): void {
+  // Restore the full source descriptions on the Radio and Television pages.
+  fnb_site_refresh_media_sections();
+}
+
+function fnb_site_update_11015(): void {
+  // Complete the route, content and shared navigation inventory from source audit.
+  fnb_site_install();
+}
+
+function fnb_site_update_11016(): void {
+  // Restore source-matched page backgrounds and separate the three radio promos.
+  fnb_site_install();
+}

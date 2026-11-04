@@ -1,0 +1,4 @@
+.sc-embed { min-width: 0; }
+.sc-embed-frame { display: block; width: 100%; max-width: 100%; border: 0; background: transparent; }
+.sc-embed-header:not(:empty) { margin-bottom: 1.5rem; }
+.sc-embed-footer:not(:empty) { margin-top: 1.5rem; }

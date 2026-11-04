@@ -1,0 +1,13 @@
+name: Site content
+type: module
+description: 'Reusable editorial workflow and static publishing utilities.'
+core_version_requirement: '^11'
+dependencies:
+  - drupal:node
+  - drupal:block_content
+  - drupal:content_moderation
+  - drupal:workflows
+  - drupal:editor
+  - drupal:ckeditor5
+  - drupal:image
+  - fnb_site:fnb_site

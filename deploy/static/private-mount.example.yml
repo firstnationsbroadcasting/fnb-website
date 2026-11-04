@@ -1,0 +1,5 @@
+# Add with: ./scripts/compose -f deploy/static/private-mount.example.yml up -d publisher
+services:
+  publisher:
+    volumes:
+      - ./.secrets/static-publish.yml:/app/.secrets/static-publish.yml:ro
