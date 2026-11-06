@@ -2,10 +2,5 @@
   {{ title_prefix }}
   {% if label %}<h1{{ title_attributes }}>{{ label }}</h1>{% endif %}
   {{ title_suffix }}
-  {{ site_content_sections }}
-  {% if node.label == 'Radio' %}
-    {% include '@fnb_site/components/fnb-radio-player.html.twig' with {stations: fnb_stream_services|default([]), can_configure: fnb_stream_configurable|default(false), has_configured_streams: fnb_streams_configured|default(false)} only %}
-  {% elseif node.label == 'Television' %}
-    {% include '@fnb_site/components/fnb-television-player.html.twig' with {stations: fnb_stream_services|default([]), can_configure: fnb_stream_configurable|default(false), has_configured_streams: fnb_streams_configured|default(false)} only %}
-  {% endif %}
+  <div class="sc-page-sections{% if layout_background_url %} sc-page-sections--background{% endif %}"{% if layout_background_url %} style="--sc-background-fade: {{ background_transparency }}%; --sc-background-image: url('{{ layout_background_url|e('html_attr') }}')"{% endif %}>{{ site_content_sections }}</div>
 </article>

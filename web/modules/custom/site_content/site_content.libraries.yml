@@ -23,3 +23,15 @@ draft_preview:
   css:
     theme:
       css/draft-preview.css: {}
+
+editor_columns:
+  css:
+    theme:
+      css/editor-columns.css: {}
+
+existing_image:
+  js:
+    js/existing-image.js: {}
+  dependencies:
+    - file/drupal.file
+    - core/once

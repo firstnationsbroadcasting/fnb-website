@@ -1,0 +1,11 @@
+<div class="sc-editor-columns">
+  <div class="sc-editor-fields">
+    {{ form|without('revision_information', 'advanced', 'footer', 'actions') }}
+  </div>
+  <aside class="sc-editor-sidebar" aria-label="{{ 'Revision and publishing'|t }}">
+    {{ form.revision_information }}
+    {{ form.advanced }}
+    {{ form.footer }}
+    {{ form.actions }}
+  </aside>
+</div>

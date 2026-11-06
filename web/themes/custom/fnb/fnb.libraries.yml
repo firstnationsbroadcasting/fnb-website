@@ -2,6 +2,7 @@ global:
   css:
     theme:
       css/site.css: {}
+      css/editor-colours.css: {}
   js:
     js/site.js: {}
 hls-radio:

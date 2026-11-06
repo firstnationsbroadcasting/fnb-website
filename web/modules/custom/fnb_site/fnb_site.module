@@ -1,24 +1,64 @@
 <?php
 
-use Drupal\node\NodeInterface;
+function fnb_site_theme(): array {
+  return [
+    'fnb_live_player' => [
+      'variables' => ['guide_url' => '', 'guide_title' => '', 'advisory' => '', 'service' => 'radio', 'subtitle' => [], 'heading' => '', 'group_label' => '', 'players' => [], 'common_scripts' => ''],
+      'template' => 'components/fnb-live-player',
+    ],
+  ];
+}
 
-/**
- * Implements hook_preprocess_node().
- */
-function fnb_site_preprocess_node(array &$variables): void {
-  $node = $variables['node'] ?? NULL;
-  if (!$node instanceof NodeInterface || $node->bundle() !== 'fnb_page') {
-    return;
+/** Build the live player controls wherever the editor places the component. */
+function fnb_site_live_player(\Drupal\block_content\BlockContentInterface $block, array $subtitle = []): array {
+  $service = $block->field_live_service->value === 'television' ? 'television' : 'radio';
+  $tokens = [];
+  $unconfigured = [];
+  foreach (fnb_site_stream_variables($service)['stations'] as $station) {
+    $token = '[stream:' . $station['id'] . ']';
+    $url = $station['url'];
+    // Serve the broadcaster's HLS playlists and segments on the page's origin.
+    if ($service === 'television' && preg_match('~^https://stream\.aboriginalbroadcasting\.org(/quickroll4/stream_video\.cgi/broadcast[1-4]/0\.m3u8)$~D', $url, $matches)) {
+      $url = $matches[1];
+    }
+    $tokens[$token] = \Drupal\Component\Utility\Html::escape($url);
+    if (!$station['configured']) {
+      $unconfigured[$token] = $station['label'];
+    }
   }
 
-  $title = $node->label();
-  if (!in_array($title, ['Radio', 'Television'], TRUE)) {
-    return;
+  $players = [];
+  foreach ($block->get('field_player_entries') as $item) {
+    $html = $item->html;
+    foreach ($unconfigured as $token => $label) {
+      if (str_contains($html, $token)) {
+        $html = '<button type="button" disabled>' . \Drupal\Component\Utility\Html::escape($label) . ' · Stream not configured</button>';
+        break;
+      }
+    }
+    $players[] = [
+      'html' => strtr($html, $tokens),
+      'background' => $item->entity ? \Drupal::service('file_url_generator')->generateString($item->entity->getFileUri()) : NULL,
+    ];
   }
+  return [
+    '#theme' => 'fnb_live_player',
+    '#service' => $service,
+    '#guide_url' => $block->field_epg_url->value,
+    '#guide_title' => $block->field_epg_title->value,
+    '#advisory' => trim((string) $block->field_live_advisory->value),
+    '#subtitle' => $subtitle,
+    '#heading' => $block->get('field_radio_heading')->value,
+    '#group_label' => $block->get('field_radio_group_label')->value,
+    '#players' => $players,
+    '#common_scripts' => $block->get('field_radio_common_js')->value ?? '',
+    '#cache' => ['tags' => ['config:fnb_site.settings']],
+  ];
+}
 
+function fnb_site_stream_variables(string $group): array {
   $config = \Drupal::config('fnb_site.settings');
-  $group = $title === 'Radio' ? 'radio' : 'television';
-  $keys = $title === 'Radio'
+  $keys = $group === 'radio'
     ? [
       'first_nations_radio' => ['First Nations Radio', 'studio1'],
       'darwin_fm' => ['DarwinFM', 'studio2'],
@@ -33,13 +73,13 @@ function fnb_site_preprocess_node(array &$variables): void {
       'business_tv' => ['Business TV', 'ch43', 80],
     ];
 
-  $variables['fnb_stream_services'] = [];
+  $stations = [];
   $has_configured_streams = FALSE;
   foreach ($keys as $key => $settings) {
     [$label, $id] = $settings;
     $url = trim((string) $config->get($group . '.' . $key));
     $has_configured_streams = $has_configured_streams || $url !== '';
-    $variables['fnb_stream_services'][] = [
+    $stations[] = [
       'id' => $id,
       'label' => $label,
       'url' => $url,
@@ -47,29 +87,9 @@ function fnb_site_preprocess_node(array &$variables): void {
       'container_width' => $settings[2] ?? NULL,
     ];
   }
-  $variables['fnb_stream_type'] = strtolower($title);
-  $variables['fnb_streams_configured'] = $has_configured_streams;
-  $variables['fnb_stream_configurable'] = \Drupal::currentUser()->hasPermission('administer site configuration');
-
-}
-
-/**
- * Implements hook_page_attachments().
- */
-function fnb_site_page_attachments(array &$attachments): void {
-  $node = \Drupal::routeMatch()->getParameter('node');
-  if (!$node instanceof NodeInterface || $node->bundle() !== 'fnb_page') {
-    return;
-  }
-  $title = $node->label();
-  if (!in_array($title, ['Radio', 'Television'], TRUE)) {
-    return;
-  }
-
-  $group = strtolower($title);
-  $streams = \Drupal::config('fnb_site.settings')->get($group) ?? [];
-  if (array_filter($streams, static fn($url) => trim((string) $url) !== '')) {
-    $attachments['#attached']['library'][] = 'fnb/hls-' . $group;
-  }
-  $attachments['#cache']['tags'][] = 'config:fnb_site.settings';
+  return [
+    'stations' => $stations,
+    'has_configured_streams' => $has_configured_streams,
+    'can_configure' => \Drupal::currentUser()->hasPermission('administer site configuration'),
+  ];
 }

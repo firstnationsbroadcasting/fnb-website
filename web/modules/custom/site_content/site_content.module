@@ -6,6 +6,29 @@ use Drupal\Core\Access\AccessResult;
 
 function site_content_field_widget_single_element_form_alter(array &$element, \Drupal\Core\Form\FormStateInterface $form_state, array $context): void {
   $field = $context['items']->getFieldDefinition();
+  if ($field->getType() === 'image' && ($element['#type'] ?? '') === 'managed_file') {
+    $element['#process'][] = 'site_content_existing_image_picker';
+    $element['#file_value_callbacks'][] = 'site_content_existing_image_value';
+  }
+  if ($field->getName() === 'field_photo_size' && isset($element['value'])) {
+    $size = &$element['value'];
+    $size['#type'] = 'select';
+    $size['#default_value'] ??= 100;
+    $size['#description'] = t('Width of the picture within its photo panel.');
+    $choices = [10, 25, 50, 75, 100, (int) $size['#default_value']];
+    sort($choices);
+    foreach ($choices as $percent) {
+      $size['#options'][$percent] = $percent . '%';
+    }
+    unset($size['#min'], $size['#max'], $size['#placeholder']);
+    return;
+  }
+  if ($field->getName() === 'field_header_menu') {
+    $element['options']['attributes']['target'] = [
+      '#type' => 'checkbox', '#title' => t('Open in new tab'), '#return_value' => '_blank',
+      '#default_value' => ($context['items'][$context['delta']]->options['attributes']['target'] ?? '') === '_blank' ? '_blank' : 0,
+    ];
+  }
   if (!in_array($field->getName(), ['field_site_sections', 'field_sc_items'], TRUE) || $field->getSetting('target_type') !== 'block_content') return;
   $block = $element['target_id']['#default_value'] ?? NULL;
   if (!$block instanceof BlockContentInterface || $block->isNew()) return;
@@ -22,6 +45,64 @@ function site_content_field_widget_single_element_form_alter(array &$element, \D
     '#weight' => 10,
   ];
   $element['#attached']['library'][] = 'site_content/reference_edit';
+}
+
+/** List permanent, downloadable public images supported by the current widget. */
+function site_content_existing_image_options(array $element): array {
+  static $lists = [];
+  $extensions = $element['#upload_validators']['FileExtension']['extensions'];
+  if (isset($lists[$extensions])) {
+    return $lists[$extensions];
+  }
+  $storage = \Drupal::entityTypeManager()->getStorage('file');
+  $ids = $storage->getQuery()->accessCheck(FALSE)
+    ->condition('status', 1)->condition('uri', 'public://', 'STARTS_WITH')
+    ->condition('filemime', 'image/', 'STARTS_WITH')->sort('filename')->execute();
+  $allowed = explode(' ', strtolower($extensions));
+  $options = [];
+  foreach ($storage->loadMultiple($ids) as $file) {
+    $extension = strtolower(pathinfo($file->getFilename(), PATHINFO_EXTENSION));
+    if (in_array($extension, $allowed, TRUE) && $file->access('download') && is_file($file->getFileUri())) {
+      $options[$file->id()] = substr($file->getFileUri(), strlen('public://'));
+    }
+  }
+  return $lists[$extensions] = $options;
+}
+
+/** Put a reusable file selector alongside the standard upload control. */
+function site_content_existing_image_picker(array $element): array {
+  $background = in_array($element['#field_name'], ['field_sc_background', 'field_layout_background', 'field_player_entries'], TRUE);
+  if ($background) {
+    $element['upload']['#prefix'] = '<label for="' . $element['upload']['#id'] . '">' . t('Choose a file from your computer') . '</label>';
+    $element['remove_button']['#value'] = t('Delete background');
+    if (!empty($element['#files'])) {
+      // A single-file background can be replaced directly by another upload.
+      // Keep the usual AJAX and validation callbacks for all three actions.
+      $hide_upload = [\Drupal\file\Element\ManagedFile::class, 'preRenderManagedFile'];
+      $element['#pre_render'] = array_filter($element['#pre_render'], static fn($callback) => $callback !== $hide_upload);
+    }
+  }
+  if (($background || empty($element['#files'])) && ($options = site_content_existing_image_options($element))) {
+    $element['existing_image'] = [
+      '#type' => 'select',
+      '#title' => $background ? t('Choose from existing library') : t('Select an existing image'),
+      '#empty_option' => t('Choose an image'),
+      '#options' => $options,
+      '#attributes' => ['class' => ['sc-existing-image']],
+      '#weight' => 2,
+    ];
+    $element['#attached']['library'][] = 'site_content/existing_image';
+  }
+  return $element;
+}
+
+/** Let the managed file widget attach a selected image using its normal flow. */
+function site_content_existing_image_value(array $element, array &$input): void {
+  $id = $input['existing_image'] ?? NULL;
+  $background = in_array($element['#field_name'], ['field_sc_background', 'field_layout_background', 'field_player_entries'], TRUE);
+  if (($background || empty($input['fids'])) && is_scalar($id) && isset(site_content_existing_image_options($element)[$id])) {
+    $input['fids'] = [(int) $id];
+  }
 }
 
 function site_content_field_widget_complete_form_alter(array &$field_widget_complete_form, \Drupal\Core\Form\FormStateInterface $form_state, array $context): void {
@@ -44,7 +125,47 @@ function site_content_form_alter(array &$form, \Drupal\Core\Form\FormStateInterf
   $form_object = $form_state->getFormObject();
   if (!$form_object || !method_exists($form_object, 'getEntity')) return;
   $entity = $form_object->getEntity();
-  if (!$entity instanceof BlockContentInterface || !in_array($entity->bundle(), ['site_component', 'site_youtube'], TRUE)) return;
+  $is_page = $entity instanceof \Drupal\node\NodeInterface && $entity->bundle() === 'fnb_page';
+  $is_component = $entity instanceof BlockContentInterface && in_array($entity->bundle(), ['site_component', 'site_youtube', 'site_photo', 'site_footer'], TRUE);
+  if (($is_page || $is_component) && isset($form['revision_information'], $form['actions'])) {
+    // Render revision details directly in the sidebar, outside the vertical tabs.
+    unset($form['revision_information']['#group']);
+    $form['#after_build'][] = 'site_content_editor_columns';
+    $form['#attached']['library'][] = 'site_content/editor_columns';
+  }
+  $background_field = $is_page ? 'field_layout_background' : 'field_sc_background';
+  if (isset($form[$background_field], $form['field_bg_transparency'])) {
+    $form['background_settings'] = [
+      '#type' => 'container', '#optional' => TRUE,
+      '#weight' => $form[$background_field]['#weight'] ?? 0,
+      '#attributes' => ['class' => ['sc-background-settings']],
+    ];
+    $form[$background_field]['#group'] = 'background_settings';
+    $form[$background_field]['#weight'] = 0;
+    $form['field_bg_transparency']['#group'] = 'background_settings';
+    $form['field_bg_transparency']['#weight'] = 1;
+    $form['field_bg_transparency']['widget'][0]['value']['#default_value'] ??= 84;
+  }
+  if (!$entity instanceof BlockContentInterface || !in_array($entity->bundle(), ['site_component', 'site_youtube', 'site_photo'], TRUE)) return;
+  if (isset($form['field_photo_action']['widget'], $form['field_photo_link'])) {
+    if ($entity->field_photo_action->isEmpty()) {
+      $form['field_photo_action']['widget']['#default_value'] = $entity->field_photo_zoom->value ? 'zoom' : 'none';
+    }
+    $link_selected = [':input[name="field_photo_action"]' => ['value' => 'link']];
+    $form['field_photo_link']['#states']['visible'] = $link_selected;
+    $form['field_photo_link']['widget'][0]['uri']['#states']['required'] = $link_selected;
+    $form['#validate'][] = 'site_content_validate_picture_action';
+  }
+  foreach (['field_epg_title', 'field_epg_url', 'field_live_advisory', 'field_live_service', 'field_radio_heading', 'field_radio_group_label', 'field_radio_common_js', 'field_player_entries'] as $name) {
+    if (isset($form[$name])) {
+      $form[$name]['#states']['visible'][':input[name="field_sc_layout"]'] = ['value' => 'radio_player'];
+    }
+  }
+  $header = $entity->id() && $entity->id() == \Drupal::state()->get('site_content.header_id');
+  foreach ($header ? ['field_sc_content', 'field_sc_layout', 'field_sc_width', 'field_sc_background', 'field_bg_transparency', 'field_sc_items', 'body'] : ['field_header_logo', 'field_header_url', 'field_header_menu'] as $hidden) {
+    if (isset($form[$hidden])) $form[$hidden]['#access'] = FALSE;
+  }
+  if (isset($form['actions']['delete'])) $form['actions']['delete']['#access'] = FALSE;
   $fields = $entity->bundle() === 'site_youtube' ? ['field_yt_side_text', 'field_yt_above', 'field_yt_below'] : ['field_sc_content'];
   foreach ($fields as $field_name) {
     if (!$entity->hasField($field_name) || !$entity->get($field_name)->isEmpty()) continue;
@@ -54,9 +175,23 @@ function site_content_form_alter(array &$form, \Drupal\Core\Form\FormStateInterf
   }
 }
 
+/** Require a destination when the picture acts as a link. */
+function site_content_validate_picture_action(array &$form, \Drupal\Core\Form\FormStateInterface $form_state): void {
+  $block = $form_state->getFormObject()->getEntity();
+  if ($block->field_photo_action->value === 'link' && $block->field_photo_link->isEmpty()) {
+    $form_state->setError($form['field_photo_link']['widget'][0]['uri'], t('Enter a destination for the picture link.'));
+  }
+}
+
+/** Select the editorial layout after the admin theme has altered the form. */
+function site_content_editor_columns(array $form, \Drupal\Core\Form\FormStateInterface $form_state): array {
+  $form['#theme'] = 'site_content_editor_form';
+  return $form;
+}
+
 function site_content_field_widget_single_element_moderation_state_default_form_alter(array &$element, \Drupal\Core\Form\FormStateInterface $form_state, array $context): void {
   $entity = $context['items']->getEntity();
-  if (!in_array($entity->bundle(), ['fnb_page', 'site_component', 'site_youtube'], TRUE)) return;
+  if (!in_array($entity->bundle(), ['fnb_page', 'site_component', 'site_youtube', 'site_footer'], TRUE)) return;
   if (isset($element['state']['#options']['draft'])) {
     $element['state']['#default_value'] = 'draft';
     $element['state']['#title'] = t('Save as');
@@ -78,8 +213,11 @@ function site_content_node_access(\Drupal\node\NodeInterface $node, $operation, 
 /** Implements hook_theme(). */
 function site_content_theme($existing, $type, $theme, $path): array {
   return [
+    'site_content_editor_form' => ['render element' => 'form'],
+    'site_footer_details' => ['variables' => ['email' => '', 'phone' => '', 'phone_uri' => '', 'address' => '', 'social' => [], 'links' => []]],
+    'site_photo' => ['variables'=>['photo'=>[], 'copy'=>[], 'position'=>'left','size'=>100,'zoom'=>FALSE,'link_url'=>NULL]],
     'site_content_component' => [
-      'variables' => ['content' => [], 'after_content' => [], 'side_content' => [], 'text_position' => 'left', 'components' => [], 'layout' => 'default', 'width' => '100', 'youtube_url' => NULL, 'background_url' => NULL, 'label' => '', 'edit_url' => NULL, 'chrome' => NULL, 'logged_in' => FALSE],
+      'variables' => ['content' => [], 'after_content' => [], 'side_content' => [], 'text_position' => 'left', 'components' => [], 'layout' => 'default', 'width' => '100', 'youtube_url' => NULL, 'background_url' => NULL, 'background_transparency' => 84, 'label' => '', 'edit_url' => NULL, 'chrome' => NULL, 'copyright' => '', 'logged_in' => FALSE],
       'template' => 'site-content-component',
       'path' => \Drupal::service('extension.list.module')->getPath('site_content') . '/templates',
     ],
@@ -88,6 +226,26 @@ function site_content_theme($existing, $type, $theme, $path): array {
 
 /** Implements hook_preprocess_page(). */
 function site_content_preprocess_page(array &$variables): void {
+  $route = \Drupal::routeMatch();
+  $node = $route->getParameter('node');
+  if ($route->getRouteName() === 'entity.node.canonical' && $node instanceof \Drupal\node\NodeInterface && $node->id() == \Drupal::state()->get('site_content.showreel_id')) {
+    $variables['showreel_page'] = TRUE;
+    $sections = \Drupal\site_content\ComponentRenderer::forPage($node);
+    $video = $sections[0] ?? [];
+    if (!empty($video['#youtube_url'])) {
+      $variables['showreel_edit_url'] = $video['#edit_url'] ?? NULL;
+      $variables['showreel_player'] = [
+        '#type' => 'html_tag', '#tag' => 'iframe',
+        '#attributes' => [
+          'src' => $video['#youtube_url'] . '?autoplay=1&mute=0&playsinline=1',
+          'title' => $node->label(), 'allow' => 'autoplay; encrypted-media; fullscreen; picture-in-picture',
+          'allowfullscreen' => TRUE, 'referrerpolicy' => 'strict-origin-when-cross-origin',
+        ],
+      ];
+      \Drupal\Core\Cache\CacheableMetadata::createFromRenderArray($video)
+        ->addCacheableDependency($node)->applyTo($variables['showreel_player']);
+    }
+  }
   $variables['site_content_header'] = \Drupal\site_content\ComponentRenderer::shared('header');
   $variables['site_content_footer'] = \Drupal\site_content\ComponentRenderer::shared('footer');
   $variables['site_content_editor_controls'] = \Drupal\site_content\DraftPreview::controls();
@@ -98,4 +256,20 @@ function site_content_preprocess_node(array &$variables): void {
   $node = $variables['node'] ?? NULL;
   if (!$node instanceof \Drupal\node\NodeInterface || $node->bundle() !== 'fnb_page') return;
   $variables['site_content_sections'] = \Drupal\site_content\ComponentRenderer::forPage($node);
+  $page = \Drupal\site_content\DraftPreview::resolve($node);
+  $file = $page->hasField('field_layout_background') ? $page->field_layout_background->entity : NULL;
+  if ($file instanceof \Drupal\file\FileInterface) {
+    $variables['background_transparency'] = $page->field_bg_transparency->value ?? 84;
+    $variables['layout_background_url'] = \Drupal::service('file_url_generator')->generateString($file->getFileUri());
+    $variables['site_content_sections']['#cache']['tags'] = $file->getCacheTags();
+  }
+}
+
+
+/** Restrict executable player markup to trusted site administrators. */
+function site_content_entity_field_access($operation, \Drupal\Core\Field\FieldDefinitionInterface $field_definition, AccountInterface $account, ?\Drupal\Core\Field\FieldItemListInterface $items = NULL) {
+  if ($operation === 'edit' && in_array($field_definition->getName(), ['field_radio_common_js', 'field_radio_player_html', 'field_player_entries'], TRUE)) {
+    return AccessResult::forbiddenIf(!$account->hasPermission('administer site configuration'))->cachePerPermissions();
+  }
+  return AccessResult::neutral();
 }

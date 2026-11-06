@@ -1,0 +1,6 @@
+<div class="sc-photo-panel">
+  <div class="sc-photo sc-photo--{{ position }}">
+    <div class="sc-photo-media" style="--picture-width: {{ size }}%">{% if zoom %}<button type="button" class="sc-photo-open" aria-label="Enlarge photo" aria-haspopup="dialog">{{ photo }}</button>{% elseif link_url %}<a href="{{ link_url }}"{% if not photo['#alt'] %} aria-label="{{ link_url }}"{% endif %}>{{ photo }}</a>{% else %}{{ photo }}{% endif %}</div>
+    {% if copy %}<div class="sc-photo-copy">{{ copy }}</div>{% endif %}
+  </div>
+</div>

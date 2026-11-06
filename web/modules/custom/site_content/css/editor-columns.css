@@ -1,0 +1,38 @@
+.sc-editor-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(48%, clamp(20rem, 33%, 30rem));
+  align-items: start;
+  gap: clamp(.5rem, 2vw, 2rem);
+}
+
+.sc-editor-fields,
+.sc-editor-sidebar {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sc-editor-fields {
+  overflow-x: auto;
+}
+
+.sc-editor-sidebar :is(input, textarea, select, .button) {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.sc-editor-sidebar .form-actions {
+  flex-wrap: wrap;
+}
+
+.sc-editor-sidebar textarea {
+  width: 100%;
+}
+
+.sc-background-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 1.25rem;
+}
+.sc-background-settings > :first-child { flex: 2 1 18rem; min-width: 0; }
+.sc-background-settings > :last-child { flex: 1 1 12rem; min-width: 0; }

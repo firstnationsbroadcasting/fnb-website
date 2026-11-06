@@ -24,6 +24,28 @@ function site_content_install(): void {
   site_content_import_existing_pages();
   site_content_normalize_homepage_components();
   site_content_install_shared_chrome();
+  site_content_install_header();
+  site_content_update_8021();
+  site_content_update_8022();
+  site_content_update_8023();
+  site_content_update_8024();
+  site_content_update_8025();
+  site_content_update_8026();
+  site_content_update_8027();
+  site_content_update_8028();
+  site_content_update_8029();
+  site_content_update_8030();
+  site_content_update_8031();
+  site_content_update_8032();
+  site_content_update_8033();
+  site_content_update_8034();
+  site_content_update_8035();
+  site_content_update_8036();
+  site_content_update_8037();
+  site_content_update_8038();
+  site_content_update_8039();
+  site_content_update_8040();
+  site_content_update_8041();
   \Drupal::service('entity_type.manager')->clearCachedDefinitions();
 }
 
@@ -100,6 +122,7 @@ function site_content_install_fields(): void {
     'service_card' => 'Service card',
     'campaign_card' => 'Campaign card with video',
     'container' => 'Parent content block',
+    'radio_player' => 'Live radio player',
   ], 1);
   site_content_add_field('block_content', 'site_component', 'field_sc_content', 'text_long', 'Rich text content', NULL, 1, TRUE);
   site_content_add_field('block_content', 'site_component', 'field_sc_width', 'list_string', 'Grid width', [
@@ -320,7 +343,7 @@ function site_content_split_html(string $html): array {
   return $parts ?: [$html];
 }
 
-function site_content_set_background(BlockContent $component, string $filename, string $alt): void {
+function site_content_set_background(BlockContent $component, string $filename, string $alt, string $field = 'field_sc_background'): void {
   $source = DRUPAL_ROOT . '/themes/custom/fnb/assets/source/' . $filename;
   if (!is_file($source)) return;
   $directory = 'public://site-components/backgrounds';
@@ -328,7 +351,7 @@ function site_content_set_background(BlockContent $component, string $filename, 
   $file = \Drupal::service('file.repository')->writeData(file_get_contents($source), $directory . '/' . $filename, \Drupal\Core\File\FileExists::Replace);
   $file->setPermanent();
   $file->save();
-  $component->set('field_sc_background', ['target_id' => $file->id(), 'alt' => $alt]);
+  $component->set($field, ['target_id' => $file->id(), 'alt' => $alt]);
 }
 
 function site_content_install_shared_chrome(): void {
@@ -921,6 +944,20 @@ function site_content_update_8018(): void {
   }
 }
 
+/** Links the Online Safety podcast cards to the live audio files. */
+function site_content_update_8019(): void {
+  $podcast_markup = '<section class="podcast-section"><div class="section-heading"><p class="eyebrow">Online safety</p><h2>Listen now for tips on how stay safe online</h2></div><div class="podcast-links"><a class="podcast-link" href="https://static1.squarespace.com/static/6329a93dafbbd612684baaff/t/66b55ad6ad7c0859b406eddd/1744521857222/Act+Now+Stay+Secure+-+18+to+24+Podcast+-+FNB22109.mp3"><span class="podcast-link__icon" aria-hidden="true">🔊</span><span class="podcast-link__title">Act Now, Stay Secure 1 Podcast</span><span class="podcast-link__action">Listen</span></a><a class="podcast-link" href="https://static1.squarespace.com/static/6329a93dafbbd612684baaff/t/66b55b782a737f0db469e971/1744521857225/Act+Now+Stay+Secure+-+25+to+50+Podcast+-+FNB22110.mp3"><span class="podcast-link__icon" aria-hidden="true">🔊</span><span class="podcast-link__title">Act Now Stay Secure - 2 Podcast</span><span class="podcast-link__action">Listen</span></a></div></section>';
+  $components = \Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => 'site_component']);
+  foreach ($components as $component) {
+    if (!$component->hasField('field_sc_content') || $component->get('field_sc_content')->isEmpty()) continue;
+    $markup = (string) $component->get('field_sc_content')->value;
+    if (!str_contains($markup, 'Listen now for tips on how stay safe online')) continue;
+    $component->set('field_sc_content', ['value' => $podcast_markup, 'format' => $component->get('field_sc_content')->format ?: 'fnb_editorial']);
+    $component->setNewRevision(TRUE);
+    $component->save();
+  }
+}
+
 /** Stores rich text, text position, width and optional background on a video. */
 function site_content_set_youtube_side_text(BlockContent $video, string $markup, string $format, string $position, ?BlockContent $background_source = NULL): void {
   $video->set('field_yt_side_text', ['value' => $markup, 'format' => $format]);
@@ -939,4 +976,724 @@ function site_content_clear_component_children(BlockContent $component): void {
   $component->set('field_sc_items', []);
   $component->setNewRevision(TRUE);
   $component->save();
+}
+
+/** Configures revisioned header fields on the existing shared block. */
+function site_content_install_header(): void {
+  $bundle = 'site_component';
+  site_content_add_field('block_content', $bundle, 'field_header_logo', 'image', 'Logo image');
+  FieldConfig::loadByName('block_content', $bundle, 'field_header_logo')->setSetting('file_extensions', 'png gif jpg jpeg webp')->save();
+  site_content_add_field('block_content', $bundle, 'field_header_url', 'link', 'Logo link (optional)', ['title' => 0, 'link_type' => 17]);
+  site_content_add_field('block_content', $bundle, 'field_header_menu', 'link', 'Navigation menu', ['title' => 2, 'link_type' => 17], -1);
+  $form = \Drupal\Core\Entity\Entity\EntityFormDisplay::load('block_content.site_component.default');
+  foreach (['field_header_logo' => 'image_image', 'field_header_url' => 'link_default', 'field_header_menu' => 'link_default'] as $key => $widget) {
+    $form->setComponent($key, ['type' => $widget, 'weight' => $form->getHighestWeight() + 1]);
+  }
+  $form->save();
+  $block = BlockContent::load(\Drupal::state()->get('site_content.header_id'));
+  $doc = new \DOMDocument();
+  $doc->loadHTML('<?xml encoding="UTF-8">' . $block->field_sc_content->value, LIBXML_NOERROR | LIBXML_NOWARNING);
+  $img = $doc->getElementsByTagName('img')->item(0);
+  $uri = static fn($href) => str_starts_with($href, '/') ? 'internal:' . $href : $href;
+  if ($img) {
+    $source = DRUPAL_ROOT . $img->getAttribute('src');
+    $file = \Drupal::service('file.repository')->writeData(file_get_contents($source), 'public://' . basename($source));
+    $block->set('field_header_logo', ['target_id' => $file->id(), 'alt' => $img->getAttribute('alt')]);
+    if ($img->parentNode->nodeName === 'a') $block->set('field_header_url', ['uri' => $uri($img->parentNode->getAttribute('href'))]);
+  }
+  foreach ($doc->getElementsByTagName('nav') as $nav) {
+    foreach ($nav->getElementsByTagName('a') as $link) {
+      $block->field_header_menu->appendItem(['uri' => $uri($link->getAttribute('href')), 'title' => trim($link->textContent), 'options' => $link->getAttribute('target') === '_blank' ? ['attributes' => ['target' => '_blank']] : []]);
+    }
+  }
+  $block->set('field_sc_content', [])->setNewRevision(TRUE);
+  $block->save();
+}
+
+function site_content_update_8020(): void {
+  site_content_install_header();
+}
+
+/** Install the structured photo block and migrate legacy inline images. */
+function site_content_update_8021(): void {
+  $type = 'site_photo';
+  if (!BlockContentType::load($type)) BlockContentType::create(['id'=>$type,'label'=>'Photo and rich text','revision'=>TRUE])->save();
+  foreach ([
+    ['field_photo_image','image','Photo'],
+    ['field_sc_content','text_long','Rich text'],
+    ['field_photo_position','list_string','Photo position',['left'=>'Left','right'=>'Right','above'=>'Above','below'=>'Below']],
+    ['field_photo_zoom','boolean','Enable click to enlarge'],
+    ['field_sc_background','image','Background image'],
+    ['field_sc_width','list_string','Component width',FieldStorageConfig::loadByName('block_content','field_sc_width')->getSetting('allowed_values')],
+  ] as $spec) site_content_add_field('block_content',$type,...$spec);
+  FieldConfig::loadByName('block_content',$type,'field_photo_image')->setRequired(TRUE)->setSetting('file_extensions','png jpg jpeg gif webp')->save();
+  FieldConfig::loadByName('block_content',$type,'field_photo_position')->setDefaultValue('left')->setRequired(TRUE)->save();
+  FieldConfig::loadByName('block_content',$type,'field_sc_content')->setDefaultValue([['value'=>'','format'=>'fnb_editorial']])->save();
+  $display = \Drupal::service('entity_display.repository')->getFormDisplay('block_content',$type);
+  $weight = 0;
+  foreach (['field_photo_image'=>'image_image','field_photo_position'=>'options_select','field_photo_zoom'=>'boolean_checkbox','field_sc_content'=>'text_textarea','field_sc_width'=>'options_select','field_sc_background'=>'image_image'] as $key=>$widget) $display->setComponent($key,['type'=>$widget,'weight'=>++$weight]);
+  $display->save();
+  foreach ([['node','fnb_page','field_site_sections'],['block_content','site_component','field_sc_items']] as [$et,$bundle,$field]) {
+    $config=FieldConfig::loadByName($et,$bundle,$field);
+    $settings=$config->getSetting('handler_settings');
+    $settings['target_bundles'][$type]=$type;
+    $config->setSetting('handler_settings',$settings)->save();
+  }
+  $workflow=Workflow::load('site_editorial');
+  $workflow->getTypePlugin()->addEntityTypeAndBundle('block_content',$type);
+  $workflow->save();
+  $role=Role::load('site_editor');
+  foreach (['create','edit any','delete any'] as $op) $role->grantPermission("$op site_photo block content");
+  $role->save();
+  \Drupal::entityTypeManager()->clearCachedDefinitions();
+  site_content_migrate_photo_blocks();
+}
+
+function site_content_migrate_photo_blocks(): void {
+  $storage=\Drupal::entityTypeManager()->getStorage('block_content');
+  $old=[];
+  $files=[];
+  $dir='public://component-photos';
+  \Drupal::service('file_system')->prepareDirectory($dir,1);
+  foreach ($storage->loadByProperties(['type'=>'site_component']) as $block) {
+    $html=$block->field_sc_content->value ?? '';
+    if (!str_contains($html,'<img')) continue;
+    $doc=new \DOMDocument();
+    $doc->loadHTML('<?xml encoding="UTF-8"><html><body>'.$html.'</body></html>',LIBXML_NOERROR|LIBXML_NOWARNING);
+    $xp=new \DOMXPath($doc);
+    $images=iterator_to_array($doc->getElementsByTagName('img'));
+    $multi=count($images)>1;
+    $children=[];
+    $copy=['langcode'=>$block->language()->getId(),'moderation_state'=>$block->moderation_state->value,'status'=>$block->isPublished()];
+    foreach ($images as $i=>$img) {
+      $src=$img->getAttribute('src');
+      $path=realpath(DRUPAL_ROOT.$src);
+      if (!$path || !str_starts_with($path,realpath(DRUPAL_ROOT).'/')) throw new \RuntimeException("Cannot migrate photo: $src");
+      $file=$files[$path] ??= \Drupal::service('file.repository')->writeData(file_get_contents($path),$dir.'/'.basename($path),\Drupal\Core\File\FileExists::Replace);
+      $article=$xp->query('ancestor::article[1]',$img)->item(0);
+      $alt=$img->getAttribute('alt');
+      $img->parentNode->removeChild($img);
+      $part=$multi?$article:$doc->getElementsByTagName('body')->item(0);
+      $text='';
+      if ($part) foreach ($xp->query('.//*[self::p or self::blockquote or self::h2 or self::h3 or self::h4 or self::ul or self::ol][not(ancestor::blockquote or ancestor::li)]',$part) as $el) {
+        if (trim($el->textContent)!=='') $text.=$doc->saveHTML($el);
+      }
+      $photo=BlockContent::create($copy+['type'=>'site_photo','info'=>$multi?$block->label().' — '.($alt?:'Photo '.($i+1)):$block->label(),'field_photo_image'=>['target_id'=>$file->id(),'alt'=>$alt],'field_sc_content'=>['value'=>$text,'format'=>$block->field_sc_content->format],'field_photo_position'=>$multi || $block->field_sc_layout->value==='service_card'?'above':'left','field_photo_zoom'=>1,'field_sc_width'=>$multi?($article && str_contains($html,'station-grid')?'50':'25'):($block->field_sc_width->value?:'100')]);
+      if (!$multi) $photo->set('field_sc_background',$block->field_sc_background->getValue());
+      $photo->save();
+      $children[]=$photo->id();
+      if ($multi && $article) $article->parentNode->removeChild($article);
+    }
+    if ($multi) {
+      $heading='';
+      foreach ($xp->query('//h2|//h3|//p') as $el) if(trim($el->textContent)!=='') $heading.=$doc->saveHTML($el);
+      $parent=BlockContent::create($copy+['type'=>'site_component','info'=>$block->label(),'field_sc_layout'=>'grid','field_sc_background'=>$block->field_sc_background->getValue(),'field_sc_content'=>['value'=>$heading,'format'=>$block->field_sc_content->format],'field_sc_items'=>$children]);
+      $parent->save();
+    }
+    $old[$block->id()]=$multi?$parent->id():$children[0];
+  }
+  foreach ([['node','field_site_sections'],['block_content','field_sc_items']] as [$et,$field]) {
+    $s=\Drupal::entityTypeManager()->getStorage($et);
+    foreach ($s->loadMultiple() as $entity) {
+      if (!$entity->hasField($field)) continue;
+      $changed=FALSE;
+      foreach ($entity->get($field) as $item) if(isset($old[$item->target_id])) {
+        $item->target_id=$old[$item->target_id];
+        $changed=TRUE;
+      }
+      if($changed) $entity->save();
+    }
+  }
+  $storage->delete($storage->loadMultiple(array_keys($old)));
+}
+
+/** Place the components of each generated layout directly on its page. */
+function site_content_update_8022(): void {
+  $field = FieldConfig::loadByName('node', 'fnb_page', 'field_site_sections');
+  $settings = $field->getSetting('handler_settings');
+  $settings['target_bundles']['site_youtube'] = 'site_youtube';
+  $field->setSetting('handler_settings', $settings)
+    ->setLabel('Page layout')
+    ->setDescription('Add, edit, and reorder the components on this page.')
+    ->save();
+
+  $display = \Drupal::service('entity_display.repository')->getFormDisplay('node', 'fnb_page');
+  $widget = $display->getComponent('field_site_sections');
+  if ($widget) {
+    $widget['settings']['placeholder'] = 'Select a page component';
+    $display->setComponent('field_site_sections', $widget)->save();
+  }
+
+  $storage = \Drupal::entityTypeManager()->getStorage('node');
+  foreach ($storage->loadByProperties(['type' => 'fnb_page']) as $page) {
+    $sections = $page->get('field_site_sections');
+    if ($sections->count() !== 1 || !$page->isLatestRevision() || count($page->getTranslationLanguages()) > 1) {
+      continue;
+    }
+    $layout = $sections->entity;
+    if (!$layout || $layout->bundle() !== 'site_component'
+      || $layout->label() !== $page->label() . ' — page layout'
+      || $layout->field_sc_layout->value !== 'container'
+      || !$layout->isLatestRevision() || !$layout->isPublished()
+      || count($layout->getTranslationLanguages()) > 1
+      || !in_array($layout->field_sc_width->value, [NULL, '100'], TRUE)) {
+      continue;
+    }
+    // Keep containers with their own content or presentation settings.
+    foreach ($layout->getFields() as $name => $items) {
+      if (($name === 'body' || str_starts_with($name, 'field_'))
+        && !in_array($name, ['field_sc_layout', 'field_sc_width', 'field_sc_items'], TRUE)
+        && !$items->isEmpty()) {
+        continue 2;
+      }
+    }
+    $page->set('field_site_sections', $layout->field_sc_items->getValue());
+    $page->setNewRevision(TRUE);
+    $page->setRevisionLogMessage('Move the page layout components directly onto the page.');
+    $page->save();
+  }
+}
+
+/** Let editors scale an inline picture within its media panel. */
+function site_content_update_8023(): void {
+  site_content_add_field('block_content', 'site_photo', 'field_photo_size', 'integer', 'Picture size (%)');
+  FieldConfig::loadByName('block_content', 'site_photo', 'field_photo_size')
+    ->setSetting('min', 1)
+    ->setSetting('max', 100)
+    ->setDefaultValue(100)
+    ->setDescription('Percentage of the photo panel width. Use a smaller value for a logo. Leave empty for full width.')
+    ->save();
+
+  $display = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_photo');
+  $display->setComponent('field_photo_size', ['type' => 'number', 'weight' => 2])->save();
+}
+
+/** Place the configured radio player first in the Radio page layout. */
+function site_content_update_8024(): void {
+  $storage = FieldStorageConfig::loadByName('block_content', 'field_sc_layout');
+  $layouts = $storage->getSetting('allowed_values');
+  $layouts['radio_player'] = 'Live radio player';
+  $storage->setSetting('allowed_values', $layouts)->save();
+
+  $pages = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => 'Radio']);
+  foreach ($pages as $page) {
+    foreach ($page->field_site_sections->referencedEntities() as $block) {
+      if ($block->hasField('field_sc_layout') && $block->field_sc_layout->value === 'radio_player') {
+        continue 2;
+      }
+    }
+    $transaction = \Drupal::database()->startTransaction();
+    try {
+      $player = BlockContent::create([
+        'type' => 'site_component',
+        'info' => 'Radio — Listen live',
+        'langcode' => $page->language()->getId(),
+        'field_sc_layout' => 'radio_player',
+        'field_sc_width' => '100',
+        'moderation_state' => 'published',
+      ]);
+      $player->save();
+      $references = $page->field_site_sections->getValue();
+      array_unshift($references, ['target_id' => $player->id()]);
+      $page->set('field_site_sections', $references);
+      $page->setNewRevision(TRUE);
+      $page->setRevisionLogMessage('Place Listen live first in the Radio page layout.');
+      $page->save();
+    }
+    catch (\Throwable $error) {
+      $transaction->rollBack();
+      throw $error;
+    }
+    unset($transaction);
+  }
+}
+
+/** Store the common script includes and ordered station embeds on the player. */
+function site_content_update_8025(): void {
+  site_content_add_field('block_content', 'site_component', 'field_radio_common_js', 'string_long', 'Common JavaScript');
+  site_content_add_field('block_content', 'site_component', 'field_radio_player_html', 'string_long', 'Player HTML', NULL, FieldStorageConfig::CARDINALITY_UNLIMITED);
+  FieldConfig::loadByName('block_content', 'site_component', 'field_radio_common_js')
+    ->setDescription('Enter shared script tags in loading order. They run after the player HTML.')->save();
+  FieldConfig::loadByName('block_content', 'site_component', 'field_radio_player_html')
+    ->setDescription('One HTML entry per player. Use the configured stream token or a stream URL in the button.')->save();
+  $display = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_component');
+  $display->setComponent('field_radio_common_js', ['type' => 'string_textarea', 'weight' => 4])
+    ->setComponent('field_radio_player_html', ['type' => 'string_textarea', 'weight' => 5])->save();
+
+  $common = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@larrakia/player@1/css/messagebox.css">';
+  foreach (['hls.js@1', '@larrakia/player@1/js/fnb-common.js', '@larrakia/player@1/js/player-radio.js', '@larrakia/player@1/js/messagebox.js'] as $path) {
+    $common .= "\n" . '<script src="https://cdn.jsdelivr.net/npm/' . $path . '"></script>';
+  }
+  $players = [];
+  foreach (fnb_site_stream_variables('radio')['stations'] as $station) {
+    $id = $station['id'];
+    $players[] = sprintf('<button id="%1$s" class="button" type="button" data-url="[stream:%1$s]" data-button-color="#cc3333" data-force-fnb-styles="true" onclick="runStream(&apos;%1$s&apos;)">%2$s</button>', $id, \Drupal\Component\Utility\Html::escape($station['label']));
+  }
+  $blocks = \Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => 'site_component', 'field_sc_layout' => 'radio_player']);
+  foreach ($blocks as $block) {
+    $block->set('field_radio_common_js', $common);
+    $block->set('field_radio_player_html', $players);
+    $block->setNewRevision(TRUE);
+    $block->save();
+  }
+}
+
+/** Move the radio player's heading and station group label into editable fields. */
+function site_content_update_8026(): void {
+  $titles = [
+    'field_radio_eyebrow' => ['Text above title', 'Live radio'],
+    'field_radio_heading' => ['Player title', 'Listen live'],
+    'field_radio_group_label' => ['Station group label (screen readers)', 'Radio stations'],
+  ];
+  $display = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_component');
+  $weight = 1;
+  foreach ($titles as $name => [$label, $default]) {
+    site_content_add_field('block_content', 'site_component', $name, 'string', $label, NULL, 1, TRUE);
+    FieldConfig::loadByName('block_content', 'site_component', $name)->setDefaultValue($default)->save();
+    $display->setComponent($name, ['type' => 'string_textfield', 'weight' => $weight++]);
+  }
+  $display->save();
+  $blocks = \Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => 'site_component', 'field_sc_layout' => 'radio_player']);
+  foreach ($blocks as $block) {
+    foreach ($block->getTranslationLanguages() as $langcode => $language) {
+      $translation = $block->getTranslation($langcode);
+      foreach ($titles as $name => [$label, $default]) {
+        $translation->set($name, $default);
+      }
+    }
+    $block->setNewRevision(TRUE);
+    $block->save();
+  }
+}
+
+/** Enable paragraph colours and alignment, and move radio subtitles into rich text. */
+function site_content_update_8027(): void {
+  $editor = Editor::load('fnb_editorial');
+  $settings = $editor->getSettings();
+  $settings['toolbar']['items'] = array_merge($settings['toolbar']['items'], array_diff(['alignment', 'style'], $settings['toolbar']['items']));
+  $settings['plugins']['ckeditor5_alignment']['enabled_alignments'] = ['left', 'center', 'right'];
+  foreach (['Charcoal', 'Red', 'Gold', 'Green', 'Blue', 'White'] as $colour) {
+    $settings['plugins']['ckeditor5_style']['styles'][] = [
+      'label' => 'Line colour — ' . $colour,
+      'element' => '<p class="line-colour-' . strtolower($colour) . '">',
+    ];
+  }
+  $editor->setSettings($settings)->save();
+
+  $display = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_component');
+  $display->removeComponent('field_radio_eyebrow')->save();
+  $blocks = \Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => 'site_component', 'field_sc_layout' => 'radio_player']);
+  foreach ($blocks as $block) {
+    foreach ($block->getTranslationLanguages() as $langcode => $language) {
+      $translation = $block->getTranslation($langcode);
+      $subtitle = (string) $translation->field_radio_eyebrow->value;
+      if ($subtitle === '') {
+        continue;
+      }
+      $rich_text = $translation->field_sc_content;
+      $translation->set('field_sc_content', [
+        'value' => '<p>' . \Drupal\Component\Utility\Html::escape($subtitle) . '</p>' . ($rich_text->value ?? ''),
+        'format' => $rich_text->format ?: 'fnb_editorial',
+      ]);
+    }
+    $block->setNewRevision(TRUE);
+    $block->save();
+  }
+}
+
+/** Share one Live player layout and move Watch live into the Television page. */
+function site_content_update_8028(): void {
+  // Retain the stored layout key so existing radio blocks and revisions work.
+  $storage = FieldStorageConfig::loadByName('block_content', 'field_sc_layout');
+  $layouts = $storage->getSetting('allowed_values');
+  $layouts['radio_player'] = 'Live player';
+  $storage->setSetting('allowed_values', $layouts)->save();
+  site_content_add_field('block_content', 'site_component', 'field_live_service', 'list_string', 'Player service', ['radio' => 'Radio', 'television' => 'Television']);
+  FieldConfig::loadByName('block_content', 'site_component', 'field_live_service')->setDefaultValue('radio')->save();
+  FieldConfig::loadByName('block_content', 'site_component', 'field_radio_group_label')->setLabel('Player group label (screen readers)')->save();
+  \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_component')
+    ->setComponent('field_live_service', ['type' => 'options_select', 'weight' => 0])->save();
+
+  $common = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@larrakia/player@1/css/messagebox.css">';
+  foreach (['hls.js@1', '@larrakia/player@1/js/fnb-common.js', '@larrakia/player@1/js/player-tv.js', '@larrakia/player@1/js/messagebox.js'] as $path) {
+    $common .= "\n" . '<script src="https://cdn.jsdelivr.net/npm/' . $path . '"></script>';
+  }
+  $players = [];
+  foreach (fnb_site_stream_variables('television')['stations'] as $station) {
+    $players[] = sprintf('<button id="%1$s" class="button" type="button" data-url="[stream:%1$s]" data-container-width="%3$d" data-button-color="#cc3333" data-force-fnb-styles="true" onclick="playVideo(&apos;%1$s&apos;)">%2$s</button>', $station['id'], \Drupal\Component\Utility\Html::escape($station['label']), $station['container_width']);
+  }
+  $pages = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => 'Television']);
+  foreach ($pages as $page) {
+    foreach ($page->field_site_sections->referencedEntities() as $block) {
+      if ($block->hasField('field_live_service') && $block->field_live_service->value === 'television' && $block->field_sc_layout->value === 'radio_player') {
+        continue 2;
+      }
+    }
+    $transaction = \Drupal::database()->startTransaction();
+    try {
+      $player = BlockContent::create([
+        'type' => 'site_component', 'info' => 'Television — Watch live',
+        'langcode' => $page->language()->getId(), 'moderation_state' => 'published',
+        'field_sc_width' => '100', 'field_sc_layout' => 'radio_player',
+        'field_live_service' => 'television', 'field_radio_heading' => 'Watch live',
+        'field_radio_group_label' => 'Television channels',
+        'field_sc_content' => ['value' => '<p>Live television</p>', 'format' => 'fnb_editorial'],
+        'field_radio_common_js' => $common, 'field_radio_player_html' => $players,
+      ]);
+      $player->save();
+      $page->field_site_sections->appendItem(['target_id' => $player->id()]);
+      $page->setNewRevision(TRUE);
+      $page->setRevisionLogMessage('Move Watch live into the editable Television page layout.');
+      $page->save();
+    }
+    catch (\Throwable $error) {
+      $transaction->rollBack();
+      throw $error;
+    }
+    unset($transaction);
+  }
+}
+
+/** Place the editable cultural advisory on the Television Live player. */
+function site_content_update_8029(): void {
+  site_content_add_field('block_content', 'site_component', 'field_live_advisory', 'string_long', 'Fading advisory text', NULL, 1, TRUE);
+  FieldConfig::loadByName('block_content', 'site_component', 'field_live_advisory')
+    ->setDescription('Optional message shown on page load. It starts fading after five seconds. Leave blank to show no message.')->save();
+  \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_component')
+    ->setComponent('field_live_advisory', ['type' => 'string_textarea', 'weight' => 3, 'settings' => ['rows' => 3]])->save();
+
+  $text = 'Aboriginal and Torres Strait Islander viewers are advised that these programs may contain images, voices and names of deceased persons.';
+  $pages = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => 'Television']);
+  foreach ($pages as $page) {
+    $remove = [];
+    $found_player = FALSE;
+    foreach ($page->field_site_sections->referencedEntities() as $delta => $block) {
+      if ($block->bundle() !== 'site_component') {
+        continue;
+      }
+      if ($block->field_sc_layout->value === 'radio_player' && $block->field_live_service->value === 'television') {
+        if ($block->field_live_advisory->isEmpty()) {
+          $block->set('field_live_advisory', $text);
+          $block->setNewRevision(TRUE);
+          $block->save();
+        }
+        $found_player = TRUE;
+      }
+      elseif (trim(strip_tags((string) $block->field_sc_content->value)) === $text && $block->field_sc_items->isEmpty() && $block->field_sc_background->isEmpty()) {
+        $remove[] = $delta;
+      }
+    }
+    if ($found_player && $remove) {
+      foreach (array_reverse($remove) as $delta) {
+        $page->field_site_sections->removeItem($delta);
+      }
+      $page->setNewRevision(TRUE);
+      $page->setRevisionLogMessage('Replace standalone advisory with the editable fading Live player message.');
+      $page->save();
+    }
+  }
+}
+
+/** Make the existing percentage selector clear on the Default content layout. */
+function site_content_update_8030(): void {
+  FieldConfig::loadByName('block_content', 'site_component', 'field_sc_width')
+    ->setLabel('Component width (%)')
+    ->setDescription('Choose a percentage of the page width, or of the parent block when nested. Empty uses 100%. On phones, components stack at full width.')
+    ->setDefaultValue('100')
+    ->save();
+}
+
+/** Offer the editorial line colours on each supported heading level. */
+function site_content_update_8031(): void {
+  $editor = Editor::load('fnb_editorial');
+  $settings = $editor->getSettings();
+  $styles = &$settings['plugins']['ckeditor5_style']['styles'];
+  $paragraph_styles = $styles;
+  $format = FilterFormat::load('fnb_editorial');
+  $filter = $format->filters('filter_html')->getConfiguration();
+  foreach ([2, 3, 4] as $level) {
+    $classes = [];
+    foreach ($paragraph_styles as $style) {
+      if (!preg_match('/^<p class="(line-colour-[a-z]+)">$/', $style['element'], $match)) {
+        continue;
+      }
+      $classes[] = $match[1];
+      $element = sprintf('<h%d class="%s">', $level, $match[1]);
+      if (!in_array($element, array_column($styles, 'element'), TRUE)) {
+        $styles[] = ['label' => 'Heading ' . $level . ' — ' . ucfirst(substr($match[1], strlen('line-colour-'))), 'element' => $element];
+      }
+    }
+    $filter['settings']['allowed_html'] = str_replace(
+      "<h$level id>",
+      sprintf('<h%d id class="%s">', $level, implode(' ', $classes)),
+      $filter['settings']['allowed_html']
+    );
+  }
+  $format->setFilterConfig('filter_html', $filter)->save();
+  $editor->setSettings($settings)->save();
+}
+
+/** Use a single inline colour palette for headings and paragraphs. */
+function site_content_update_8032(): void {
+  $editor = Editor::load('fnb_editorial');
+  $settings = $editor->getSettings();
+  $styles = [];
+  $allowed_tags = &$settings['plugins']['ckeditor5_sourceEditing']['allowed_tags'];
+  foreach ($settings['plugins']['ckeditor5_style']['styles'] as $style) {
+    if (preg_match('/^<(p|h[234]) class="(line-colour-([a-z]+))">$/', $style['element'], $match)) {
+      // Preserve previously coloured blocks when reopening them in the editor.
+      $allowed_tags[] = $style['element'];
+      if ($match[1] === 'p') {
+        $styles[] = ['label' => ucfirst($match[3]), 'element' => '<span class="' . $match[2] . '">'];
+      }
+    }
+    else {
+      $styles[] = $style;
+    }
+  }
+  $allowed_tags = array_values(array_unique($allowed_tags));
+  $settings['plugins']['ckeditor5_style']['styles'] = $styles;
+  $editor->setSettings($settings)->save();
+}
+
+/** Offer three picture actions while preserving the zoom choice on old revisions. */
+function site_content_update_8033(): void {
+  site_content_add_field('block_content', 'site_photo', 'field_photo_action', 'list_string', 'Picture action', [
+    'none' => 'Do nothing',
+    'zoom' => 'Zoom',
+    'link' => 'Open a URL',
+  ]);
+  site_content_add_field('block_content', 'site_photo', 'field_photo_link', 'link', 'Picture URL', ['title' => 0, 'link_type' => 17]);
+  FieldConfig::loadByName('block_content', 'site_photo', 'field_photo_action')->setRequired(TRUE)->save();
+  \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_photo')
+    ->removeComponent('field_photo_zoom')
+    ->setComponent('field_photo_action', ['type' => 'options_select', 'weight' => 3])
+    ->setComponent('field_photo_link', ['type' => 'link_default', 'weight' => 4])
+    ->save();
+}
+
+/** Install a dedicated, revisioned footer shared by every page. */
+function site_content_update_8034(): void {
+  $bundle = 'site_footer';
+  if (!BlockContentType::load($bundle)) {
+    BlockContentType::create(['id' => $bundle, 'label' => 'Site footer', 'revision' => TRUE])->save();
+  }
+  $display = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', $bundle);
+  foreach ([
+    ['field_footer_email', 'email', 'Email', 'email_default'],
+    ['field_footer_phone', 'string', 'Phone', 'string_textfield'],
+    ['field_footer_social', 'link', 'Social media links', 'link_default'],
+    ['field_footer_address', 'string_long', 'Address', 'string_textarea'],
+    ['field_footer_links', 'link', 'Footer page links', 'link_default'],
+  ] as $weight => [$name, $type, $label, $widget]) {
+    $links = $type === 'link';
+    site_content_add_field('block_content', $bundle, $name, $type, $label, $links ? ['title' => 2, 'link_type' => 17] : NULL, $links ? -1 : 1, TRUE);
+    $display->setComponent($name, ['type' => $widget, 'weight' => $weight + 1]);
+  }
+  $display->save();
+  $workflow = Workflow::load('site_editorial');
+  $workflow->getTypePlugin()->addEntityTypeAndBundle('block_content', $bundle);
+  $workflow->save();
+  Role::load('site_editor')->grantPermission('edit any site_footer block content')->save();
+
+  $state = \Drupal::state();
+  $old = BlockContent::load($state->get('site_content.footer_id'));
+  if ($old->bundle() === $bundle) {
+    return;
+  }
+  $footer = BlockContent::create([
+    'type' => $bundle, 'info' => 'Site-wide footer', 'langcode' => $old->language()->getId(),
+    'moderation_state' => 'published',
+    'field_footer_email' => 'info@fnb.media', 'field_footer_phone' => '(08) 8943-7900',
+    'field_footer_address' => "38–40, 21 Cavenagh Street\nDarwin, Northern Territory 0801",
+    'field_footer_links' => [
+      ['title' => 'Contact us', 'uri' => 'internal:/contact'],
+      ['title' => 'About', 'uri' => 'internal:/about'],
+      ['title' => 'Advertising & Sponsorship', 'uri' => 'internal:/sponsorship'],
+    ],
+    'field_footer_social' => [
+      ['title' => 'Instagram', 'uri' => 'https://www.instagram.com/firstnationsbroadcasting/'],
+      ['title' => 'Facebook', 'uri' => 'https://www.facebook.com/profile.php?id=100063880020297'],
+      ['title' => 'YouTube', 'uri' => 'https://www.youtube.com/channel/UCBIEEoylx5aMOq_6cbFMZ7g'],
+    ],
+  ]);
+  $footer->save();
+  $state->set('site_content.footer_id', $footer->id());
+}
+
+/** Make the existing footer copyright line editable. */
+function site_content_update_8035(): void {
+  site_content_add_field('block_content', 'site_footer', 'field_footer_copyright', 'string', 'Copyright', NULL, 1, TRUE);
+  \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_footer')
+    ->setComponent('field_footer_copyright', ['type' => 'string_textfield', 'weight' => 6])->save();
+  $footer = BlockContent::load(\Drupal::state()->get('site_content.footer_id'));
+  $footer->set('field_footer_copyright', 'First Nations Broadcasting © 2024');
+  $footer->setNewRevision(TRUE);
+  $footer->save();
+}
+
+/** Add a shared background to the page layout's content area. */
+function site_content_update_8036(): void {
+  site_content_add_field('node', 'fnb_page', 'field_layout_background', 'image', 'Page layout background image');
+  FieldConfig::loadByName('node', 'fnb_page', 'field_layout_background')
+    ->setSetting('alt_field', FALSE)->setSetting('alt_field_required', FALSE)
+    ->setSetting('file_extensions', 'png gif jpg jpeg webp')
+    ->setDescription('Optional. Fills the area behind the page components. Each component can have its own background image.')
+    ->save();
+  \Drupal::service('entity_display.repository')->getFormDisplay('node', 'fnb_page')
+    ->setComponent('field_layout_background', ['type' => 'image_image', 'weight' => 4, 'settings' => ['preview_image_style' => 'thumbnail']])->save();
+}
+
+/** Add an independent transparency setting to each editable background. */
+function site_content_update_8037(): void {
+  foreach (['node' => ['fnb_page'], 'block_content' => ['site_component', 'site_photo', 'site_youtube']] as $type => $bundles) {
+    foreach ($bundles as $bundle) {
+      $name = 'field_bg_transparency';
+      site_content_add_field($type, $bundle, $name, 'integer', 'Background transparency (%)');
+      FieldConfig::loadByName($type, $bundle, $name)
+        ->setSetting('min', 0)->setSetting('max', 100)->setDefaultValue(84)
+        ->setDescription('0% shows the full image. 100% completely fades it into the panel colour.')
+        ->save();
+      \Drupal::service('entity_display.repository')->getFormDisplay($type, $bundle)
+        ->setComponent($name, ['type' => 'number'])->save();
+    }
+  }
+}
+
+/** Create the full-window Showreel page and add it to the shared navigation. */
+function site_content_update_8038(): void {
+  $state = \Drupal::state();
+  if ($state->get('site_content.showreel_id')) {
+    return;
+  }
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    $video = BlockContent::create([
+      'type' => 'site_youtube', 'info' => 'Showreel video',
+      'field_yt_url' => ['uri' => 'https://www.youtube.com/watch?v=fZXnn2o4mVA'],
+      'moderation_state' => 'published',
+    ]);
+    $video->save();
+    $page = \Drupal\node\Entity\Node::create([
+      'type' => 'fnb_page', 'title' => 'Showreel', 'moderation_state' => 'published',
+      'field_site_sections' => [['target_id' => $video->id()]],
+      'path' => ['alias' => '/showreel'],
+    ]);
+    $page->save();
+    $header = BlockContent::load($state->get('site_content.header_id'));
+    $header->field_header_menu->appendItem(['title' => 'Showreel', 'uri' => 'entity:node/' . $page->id()]);
+    $header->setNewRevision(TRUE);
+    $header->save();
+    $state->set('site_content.showreel_id', $page->id());
+  }
+  catch (\Throwable $error) {
+    $transaction->rollBack();
+    throw $error;
+  }
+}
+
+/** Add the two-channel Watch Live page and its optional live programme guide. */
+function site_content_update_8039(): void {
+  $display = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_component');
+  foreach (['field_epg_title' => 'Programme guide title', 'field_epg_url' => 'Programme guide feed URL'] as $field => $label) {
+    site_content_add_field('block_content', 'site_component', $field, 'string', $label);
+    $display->setComponent($field, ['type' => 'string_textfield', 'weight' => 6]);
+  }
+  $display->save();
+  $state = \Drupal::state();
+  if ($state->get('site_content.watch_live_id')) {
+    return;
+  }
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    $players = [];
+    foreach ([
+      ['ch4', 'First Nations TV', 'first-nations', 'broadcast1'],
+      ['ch42', 'Tourism TV', 'tourism', 'broadcast2'],
+    ] as [$id, $name, $brand, $feed]) {
+      $players[] = sprintf('<div class="watch-channel watch-channel--%3$s"><img src="/themes/custom/fnb/assets/source/logo-%3$s-tv.webp" alt="%2$s"><button type="button" class="button" id="%1$s" aria-label="Watch %2$s live" data-header="%2$s" data-container-width="80" data-url="/quickroll4/stream_video.cgi/%4$s/0.m3u8" onclick="playVideo(&apos;%1$s&apos;)">Watch Live &#9654;</button></div>', $id, $name, $brand, $feed);
+    }
+    $scripts = '<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>';
+    foreach (['fnb-common', 'player-tv', 'messagebox'] as $script) {
+      $scripts .= "\n" . sprintf('<script src="https://cdn.jsdelivr.net/npm/@larrakia/player@1.19/js/%s.js"></script>', $script);
+    }
+    $block = BlockContent::create([
+      'type' => 'site_component', 'info' => 'Watch Live — channels and programme guide',
+      'field_sc_layout' => 'radio_player', 'field_live_service' => 'television', 'field_sc_width' => '100',
+      'field_radio_heading' => 'Watch Live', 'field_radio_group_label' => 'Choose a television channel',
+      'field_live_advisory' => 'Aboriginal and Torres Strait Islander viewers are advised that these programs may contain images, voices and names of deceased persons.',
+      'field_radio_common_js' => $scripts, 'field_radio_player_html' => $players,
+      'field_epg_title' => 'First Nations TV Program', 'field_epg_url' => '/quickroll4/schedfeed1.cgi',
+      'moderation_state' => 'published',
+    ]);
+    $block->save();
+    $page = \Drupal\node\Entity\Node::create([
+      'type' => 'fnb_page', 'title' => 'Watch Live', 'moderation_state' => 'published',
+      'field_site_sections' => [['target_id' => $block->id()]], 'path' => ['alias' => '/watch-live'],
+    ]);
+    $page->save();
+    $header = BlockContent::load($state->get('site_content.header_id'));
+    $header->field_header_menu->appendItem(['title' => 'Watch Live', 'uri' => 'entity:node/' . $page->id()]);
+    $header->setNewRevision(TRUE);
+    $header->save();
+    $state->set('site_content.watch_live_id', $page->id());
+  }
+  catch (\Throwable $error) {
+    $transaction->rollBack();
+    throw $error;
+  }
+}
+
+/** Make each Watch Live channel background an independently editable image. */
+function site_content_update_8040(): void {
+  $display = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_component');
+  $channels = ['field_ch4_background' => ['First Nations TV', 'first-nations'], 'field_ch42_background' => ['Tourism TV', 'tourism']];
+  foreach ($channels as $field => [$label, $slug]) {
+    site_content_add_field('block_content', 'site_component', $field, 'image', $label . ' channel background');
+    FieldConfig::loadByName('block_content', 'site_component', $field)->setSetting('alt_field', FALSE)->setSetting('alt_field_required', FALSE)->save();
+    $display->setComponent($field, ['type' => 'image_image', 'weight' => 7, 'settings' => ['preview_image_style' => 'thumbnail']]);
+  }
+  $display->save();
+  $page_id = \Drupal::state()->get('site_content.watch_live_id');
+  $page = $page_id ? \Drupal\node\Entity\Node::load($page_id) : NULL;
+  foreach ($page?->field_site_sections->referencedEntities() ?? [] as $block) {
+    if (!$block->hasField('field_radio_player_html')) continue;
+    $html = implode('', array_column($block->field_radio_player_html->getValue(), 'value'));
+    if (!str_contains($html, 'watch-channel--')) continue;
+    foreach ($channels as $field => [$label, $slug]) {
+      if ($block->hasField($field) && $block->get($field)->isEmpty()) {
+        site_content_set_background($block, 'watch-' . $slug . '.jpg', '', $field);
+      }
+    }
+    $block->save();
+  }
+}
+
+/** Pair each player's HTML with its optional background, including prior revisions. */
+function site_content_update_8041(): void {
+  site_content_add_field('block_content', 'site_component', 'field_player_entries', 'site_player_entry', 'Player HTML', NULL, -1);
+  $display = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_component');
+  $display->removeComponent('field_ch4_background')->removeComponent('field_ch42_background')
+    ->removeComponent('field_radio_player_html')->setComponent('field_player_entries', ['type' => 'site_player_entry', 'weight' => 5])->save();
+
+  $db = \Drupal::database();
+  foreach (['block_content__', 'block_content_revision__'] as $prefix) {
+    $query = $db->select($prefix . 'field_radio_player_html', 'h');
+    $query->fields('h', ['bundle', 'deleted', 'entity_id', 'revision_id', 'langcode', 'delta', 'field_radio_player_html_value']);
+    foreach (['ch4', 'ch42'] as $channel) {
+      $field = 'field_' . $channel . '_background';
+      $query->leftJoin($prefix . $field, $channel, "$channel.entity_id = h.entity_id AND $channel.revision_id = h.revision_id AND $channel.langcode = h.langcode AND $channel.delta = 0");
+      $query->addField($channel, $field . '_target_id', $channel);
+    }
+    foreach ($query->execute() as $record) {
+      $row = (array) $record;
+      $html = $row['field_radio_player_html_value'];
+      $fid = str_contains($html, 'watch-channel--first-nations') ? $row['ch4'] : (str_contains($html, 'watch-channel--tourism') ? $row['ch42'] : NULL);
+      unset($row['field_radio_player_html_value'], $row['ch4'], $row['ch42']);
+      $db->merge($prefix . 'field_player_entries')->keys($row)->fields(['field_player_entries_html' => $html, 'field_player_entries_target_id' => $fid])->execute();
+      if ($fid && $prefix === 'block_content_revision__' && ($file = \Drupal\file\Entity\File::load($fid))) {
+        \Drupal::service('file.usage')->add($file, 'file', 'block_content', $row['entity_id']);
+      }
+    }
+  }
 }

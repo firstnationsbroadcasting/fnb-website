@@ -1,0 +1,30 @@
+<section class="broadcast-player broadcast-player--{{ service }}"{% if heading %} aria-labelledby="fnb-{{ service }}-player-title"{% endif %}>
+  {% if subtitle or heading %}
+  <div class="broadcast-player__heading">
+    {% if heading %}<h2 id="fnb-{{ service }}-player-title">{{ heading }}</h2>{% endif %}
+    {{ subtitle }}
+  </div>
+  {% endif %}
+  {# messagebox.js expects this element even if the editor leaves it empty. #}
+  <div id="messageBox" class="live-player-advisory"{% if not advisory %} hidden{% endif %}>{{ advisory }}</div>
+  <div id="{{ service == 'television' ? 'video-wrapper' : 'playerContainer' }}" class="broadcast-player__container" aria-live="polite"></div>
+  <div class="broadcast-player__buttons" role="group" {% if group_label %}aria-label="{{ group_label }}"{% endif %}>
+    {% for player in players %}
+      {% if player.background %}<div class="player-with-background" style="--player-image:url('{{ player.background|escape('css') }}')">{% endif %}
+      {{ player.html|raw }}
+      {% if player.background %}</div>{% endif %}
+    {% endfor %}
+  </div>
+  {% if guide_url %}
+    <div class="broadcast-player__guide" data-title="{{ guide_title }}" data-url="{{ guide_url }}"></div>
+    <script type="module">
+      import 'https://cdn.jsdelivr.net/npm/@larrakia/player@1.19/js/epg.js';
+      // The upstream monthly schedule can take longer than the default ten seconds.
+      window.epgManager.REQUEST_TIMEOUT = 60000;
+      document.querySelectorAll('.broadcast-player__guide:not(.epg-styled)').forEach(
+        element => window.epgManager.addEPGElement(element)
+      );
+    </script>
+  {% endif %}
+  {{ common_scripts|raw }}
+</section>

@@ -28,7 +28,7 @@ final class ComponentRenderer {
         $component = \Drupal::entityTypeManager()->getStorage('block_content')->load($item->target_id);
       }
       if ($component instanceof BlockContentInterface) {
-        $is_page_layout = $page_roots && $component->hasField('field_sc_layout') && $component->get('field_sc_layout')->value === 'container';
+        $is_page_layout = $page_roots && str_ends_with($component->label(), ' — page layout') && $component->hasField('field_sc_layout') && $component->get('field_sc_layout')->value === 'container';
         $render = self::build($component, $ancestry, 0, NULL, $is_page_layout);
         if ($render) $build[] = $render;
       }
@@ -81,6 +81,28 @@ final class ComponentRenderer {
       ];
     }
 
+    if ($component->bundle() === 'site_photo' && ($photo = $component->field_photo_image->first()) && $photo->entity) {
+      $size = $component->hasField('field_photo_size') ? $component->get('field_photo_size')->value : NULL;
+      $action = $component->field_photo_action->value ?? ($component->field_photo_zoom->value ? 'zoom' : 'none');
+      $link = $component->field_photo_link->first();
+      $content = ['#theme' => 'site_photo', '#size' => max(1, min(100, (int) ($size ?? 100))), '#photo' => ['#theme'=>'image', '#uri'=>$photo->entity->getFileUri(), '#alt'=>$photo->alt], '#copy'=>$content, '#position'=>$component->field_photo_position->value ?: 'left', '#zoom' => $action === 'zoom', '#link_url' => $action === 'link' && $link ? $link->getUrl() : NULL];
+      CacheableMetadata::createFromObject($photo->entity)->applyTo($content);
+    }
+    if ($chrome === 'footer' && $component->bundle() === 'site_footer') {
+      $phone = (string) $component->field_footer_phone->value;
+      $content = [
+        '#theme' => 'site_footer_details',
+        '#email' => $component->field_footer_email->value,
+        '#phone' => $phone,
+        '#phone_uri' => preg_replace('/[^+0-9]/', '', $phone),
+        '#address' => $component->field_footer_address->value,
+      ];
+      foreach (['field_footer_social' => '#social', 'field_footer_links' => '#links'] as $field => $key_name) {
+        foreach ($component->get($field) as $item) {
+          $content[$key_name][] = ['#type' => 'link', '#title' => $item->title, '#url' => $item->getUrl()];
+        }
+      }
+    }
     $after_content = [];
     $side_content = [];
     $youtube_url = NULL;
@@ -115,6 +137,9 @@ final class ComponentRenderer {
     }
 
     $layout = $component->hasField('field_sc_layout') && !$component->get('field_sc_layout')->isEmpty() ? $component->get('field_sc_layout')->value : 'default';
+    if ($layout === 'radio_player') {
+      $content = fnb_site_live_player($component, $content);
+    }
     $width = $component->hasField('field_sc_width') && !$component->get('field_sc_width')->isEmpty() ? $component->get('field_sc_width')->value : '100';
     $edit_url = NULL;
     $update_access = $component->access('update', NULL, TRUE);
@@ -130,7 +155,7 @@ final class ComponentRenderer {
 
     $build = [
       '#theme' => 'site_content_component',
-      '#content' => $content,
+      '#content' => $chrome === 'header' ? self::headerContent($component) : $content,
       '#after_content' => $after_content,
       '#side_content' => $side_content,
       '#text_position' => $text_position,
@@ -139,14 +164,34 @@ final class ComponentRenderer {
       '#width' => $width,
       '#youtube_url' => $youtube_url,
       '#background_url' => $background_url,
+      '#background_transparency' => $background_url ? ($component->field_bg_transparency->value ?? 84) : 84,
       '#label' => $chrome ? 'Edit site-wide ' . $chrome : 'Edit content block',
       '#edit_url' => $edit_url,
       '#chrome' => $chrome,
+      '#copyright' => $chrome === 'footer' && $component->hasField('field_footer_copyright') ? $component->field_footer_copyright->value : '',
       '#logged_in' => \Drupal::currentUser()->isAuthenticated(),
       '#cache' => $cache->getCacheContexts() ? ['contexts' => $cache->getCacheContexts()] : [],
     ];
     $cache->applyTo($build);
     unset($ancestry[$key]);
+    return $build;
+  }
+
+  private static function headerContent(BlockContentInterface $header): array {
+    $build = [];
+    $image = $header->get('field_header_logo')->first();
+    if ($image && $image->entity) {
+      $logo = ['#theme' => 'image', '#uri' => $image->entity->getFileUri(), '#alt' => $image->alt];
+      $url = $header->get('field_header_url')->first();
+      $build['brand'] = $url ? ['#type' => 'link', '#title' => $logo, '#url' => $url->getUrl(), '#attributes' => ['class' => ['brand']]] : ['#type' => 'container', '#attributes' => ['class' => ['brand']], 'image' => $logo];
+      CacheableMetadata::createFromObject($image->entity)->applyTo($build['brand']);
+    }
+    $build['nav'] = ['#type' => 'html_tag', '#tag' => 'nav', '#attributes' => ['id' => 'main-nav', 'aria-label' => 'Main navigation']];
+    foreach ($header->get('field_header_menu') as $item) {
+      $url = $item->getUrl();
+      $url->setOption('attributes', ($item->options['attributes']['target'] ?? '') === '_blank' ? ['target' => '_blank', 'rel' => 'noopener noreferrer'] : []);
+      $build['nav'][] = ['#type' => 'link', '#title' => $item->title, '#url' => $url];
+    }
     return $build;
   }
 
