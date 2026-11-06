@@ -28,11 +28,19 @@
   width: 100%;
 }
 
-.sc-background-settings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0 1.25rem;
+.sc-editor-fields :is(.field--name-field-sc-background, .field--name-field-layout-background) {
+  width: 100%;
 }
-.sc-background-settings > :first-child { flex: 2 1 18rem; min-width: 0; }
-.sc-background-settings > :last-child { flex: 1 1 12rem; min-width: 0; }
+
+.sc-editor-fields :is(.field--name-field-sc-background, .field--name-field-layout-background) select {
+  width: 100%;
+  max-width: 100%;
+}
+
+.sc-editor-fields :is(.field--name-field-sc-background, .field--name-field-layout-background) .field--name-field-bg-transparency {
+  margin-block-start: 1rem;
+}
+
+.sc-editor-fields :is(.field--name-field-sc-background, .field--name-field-layout-background) .field--name-field-bg-transparency input.form-number {
+  max-width: 12rem;
+}

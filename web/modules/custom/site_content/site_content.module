@@ -135,16 +135,10 @@ function site_content_form_alter(array &$form, \Drupal\Core\Form\FormStateInterf
   }
   $background_field = $is_page ? 'field_layout_background' : 'field_sc_background';
   if (isset($form[$background_field], $form['field_bg_transparency'])) {
-    $form['background_settings'] = [
-      '#type' => 'container', '#optional' => TRUE,
-      '#weight' => $form[$background_field]['#weight'] ?? 0,
-      '#attributes' => ['class' => ['sc-background-settings']],
-    ];
-    $form[$background_field]['#group'] = 'background_settings';
-    $form[$background_field]['#weight'] = 0;
-    $form['field_bg_transparency']['#group'] = 'background_settings';
-    $form['field_bg_transparency']['#weight'] = 1;
     $form['field_bg_transparency']['widget'][0]['value']['#default_value'] ??= 84;
+    $form['field_bg_transparency']['#weight'] = 10;
+    $form[$background_field]['field_bg_transparency'] = $form['field_bg_transparency'];
+    unset($form['field_bg_transparency']);
   }
   if (!$entity instanceof BlockContentInterface || !in_array($entity->bundle(), ['site_component', 'site_youtube', 'site_photo'], TRUE)) return;
   if (isset($form['field_photo_action']['widget'], $form['field_photo_link'])) {
