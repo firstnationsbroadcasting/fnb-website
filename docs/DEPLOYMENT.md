@@ -1,13 +1,25 @@
 # Deployment
 
-Complete project-specific initial installation, rebuild, restore, ECS/RDS/shared
-storage and static-publishing instructions during implementation. Do not deploy
-this starter without the completed schema, theme, dependency lock and provenance.
+This guide covers updating a local Compose site and publishing it to S3.
+ECS/RDS/shared-storage deployment is not yet documented. For installation and
+restore, see the [README](../README.md).
+
+## Update a local site
+
+```sh
+./backup.sh
+git pull --ff-only
+./start.sh --build
+./scripts/compose exec -T app vendor/bin/drush updatedb -y
+```
+
+Local edits to `config/static-publish.yml` stay in place unless the update changes
+that file, in which case Git stops and you need to merge them. Rebuilding drops
+any AWS credentials held by the publisher.
 
 ## Static publishing from a local Compose site to S3
 
-This section covers publishing from the local Docker Compose site only. It does
-not describe the ECS/RDS deployment, which is still to be written.
+This section covers publishing from the local Docker Compose site only.
 
 ### Settings
 

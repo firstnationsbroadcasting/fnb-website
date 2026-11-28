@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Guidance for agents changing this repository: First Nations Broadcasting public website, Drupal 11.4.11, run with Docker Compose.
-Derived from commit `24b8963`, updated with the static export fix. Where this file and the code disagree, trust the code and update this file.
+Originally derived from commit `24b8963`; includes the static export fix and S3 publishing notes. Where this file and the code disagree, trust the code and update this file.
 
 ## Environment
 
@@ -51,6 +51,8 @@ Not in Git (do not edit or commit): `vendor/`, `web/core/`, `web/*/contrib/`, Dr
 | Restore into a new directory | `./restore.sh BACKUP NEW_DIR NAME [PORT]` | Creates a new site |
 | Replace this site from a backup | `./startup-site.sh [BACKUP]` | **Destroys current containers, volumes and image** |
 
+To update a running local site from `main`: back up, `git pull --ff-only`, `./start.sh --build`, then run database updates.
+
 Always use `./scripts/compose` rather than bare `docker compose` (it supplies the env file).
 
 ### Checks available without a running site
@@ -71,6 +73,12 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 - `install-site.sh` sets the administrator to `admin` / `admin`. It is for local use only; change it before the site is reachable by anyone else.
 - Do not delete or renumber existing update hooks.
 - Content lives in the database and is edited by people. Never overwrite it without a guard that detects editor changes.
+
+## Working with the site owner's running site
+
+- `localhost:8080` is on the user's computer. A cloud or sandboxed agent cannot reach it; give commands to run and ask for the output.
+- Give long commands as single lines; wrapped commands have been run with arguments missing.
+- The user's `config/static-publish.yml` holds local destination settings that differ from the repository. Do not commit them or overwrite them.
 
 ## Conditional specifications
 
@@ -120,6 +128,14 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 - Scripts load from jsDelivr at floating versions (`@1`, `@1.19`), so upstream releases can change behaviour.
 - The `hls-radio` / `hls-television` libraries in `fnb.libraries.yml` appear unreferenced; scripts come from the block field.
 
+### If you are asked to publish to S3 or debug a publish
+Follow `docs/DEPLOYMENT.md`. In short:
+- `site.source_url` must be `http://app:8080` and `source_host` `localhost`. Inside the publisher, `localhost` is the publisher itself.
+- Credentials come from `aws-vault`, profile `larrakia-deployer`, passed into the `publisher` container only: `aws-vault exec larrakia-deployer -- ./scripts/compose up -d --no-deps --force-recreate publisher`
+- Recreating the publisher any other way drops them. Check with `./scripts/compose exec -T publisher aws sts get-caller-identity`.
+- The job message hides AWS errors. Run the `aws` command in the publisher to see them.
+- Run **Export only** first. Publishing can delete files under the destination prefix.
+
 ### If you change publishing, preview or workflow
 - States are `draft` and `published`; default is `draft`.
 - "Publish page and its components" is `PagePublisher`: one language, dependencies first, locked, transactional, with a signed fingerprint of the reviewed revisions. It includes header and footer drafts, and does **not** deploy to S3.
@@ -138,7 +154,7 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 - The exporter fails on local Drupal forms, unknown internal links with unsupported extensions, and a missing front page. New file types must be added to its extension list.
 - Never expose credentials or process output in the UI or job files.
 - `S3Publisher::publish()` takes an injectable runner; use it to test without AWS.
-- Keep `publish.enabled: false` unless asked.
+- Keep `publish.enabled: false` in the committed file unless asked.
 
 ### If you change dependencies, core or base images
 - Keep `composer.json`, `composer.lock`, `Dockerfile`, `compose.yaml`, `build/runtime.json` and `build/provenance.json` consistent, including `composer_lock_sha256`.
@@ -159,7 +175,7 @@ Update every relevant list: `Dockerfile` `COPY`/`chmod`, the `tar` list in `scri
 
 ## Known issues
 
-Found by reading the code; not reproduced in a running site. Remove entries once fixed.
+Found by reading the code; not reproduced in a running site. (The owner reported export and S3 publishing working after the fix in `b846b7f`.) Remove entries once fixed.
 
 | Issue | Impact |
 | --- | --- |
@@ -168,8 +184,8 @@ Found by reading the code; not reproduced in a running site. Remove entries once
 | Archive names differ: `make-zip.py` writes `fnb-drupal-website.zip`; `make-zip.sh` help and `rebuild-site.py` use `trovio-drupal-website` / `fnb-drupal.zip` | `--archive` would not preserve the previous ZIP; instructions are wrong |
 | `scripts/backup` omits `install-site.sh`, `rebuild-site.sh`, `make-zip.sh` (and the image does not contain them) | Sites restored from `backup.sh` archives lack these tools |
 | `EmbedDocument.php`, `embed` library, `embed.js`, `embed.css` have no references | Apparently unused; confirm before building on them |
-| `README.md` says export needs further integration, but exporter code exists | Verify actual behaviour before relying on either |
-| `docs/source-inventory.md` references a missing `../HLS-proxy.md`, and says external links are excluded although the footer and players use external URLs | Documentation is partly out of date |
+| Publish job messages do not include the underlying AWS or HTTP error | Diagnosis needs the manual checks in `docs/DEPLOYMENT.md` |
+| Live TV and the programme guide depend on the Apache `/quickroll4/` proxy | They do not work on a plain S3 / CloudFront copy |
 
 Do not fix these as a side effect of unrelated work; raise them or fix them when asked.
 
