@@ -1,0 +1,173 @@
+# AGENTS.md
+
+Guidance for agents changing this repository: First Nations Broadcasting public website, Drupal 11.4.11, run with Docker Compose.
+Derived from commit `24b8963`. Where this file and the code disagree, trust the code and update this file.
+
+## Environment
+
+| Item | Value |
+| --- | --- |
+| Core | Drupal 11.4.11 (`composer.json`, `composer.lock`), Drush ^13.6 |
+| App image | `drupal:11.4.11-apache`, pinned by digest in `Dockerfile` |
+| Database | MariaDB 11.4.13, pinned by digest in `compose.yaml` |
+| Services | `db`, `app` (http://localhost:8080, bound to 127.0.0.1), `publisher` (static export worker) |
+| Paths in container | root `/app`, docroot `/app/web`, private files `/var/drupal/private`, export jobs `/var/site-publish` |
+| Host needs | Docker Compose plugin, Python 3.9+; `install-site.sh` also needs host `php` |
+| Tests / CI / linters | None in the repository |
+
+Required env vars (`web/sites/default/settings.php` throws without them): `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DRUPAL_HASH_SALT`, `DRUPAL_TRUSTED_HOSTS`.
+If `APP_ENV` is not `local`, the database connection requires TLS with the RDS CA bundle (`DB_SSL_CA`, default `/app/docker/rds-global-bundle.pem`).
+
+**Code is baked into the image.** Only `config/static-publish.yml` is bind-mounted. Editing files on the host changes nothing in a running site until you rebuild.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `web/modules/custom/fnb_site/` | `fnb_page` content type, seed pages, `fnb_editorial` text format, stream settings, live player |
+| `web/modules/custom/site_content/` | Components, schema and update hooks, editorial workflow, draft preview, page publishing, static export |
+| `web/themes/custom/fnb/` | Theme (no base theme): `css/site.css`, `js/site.js`, templates, `assets/source/` images |
+| `web/sites/default/settings.php` | Environment-driven settings |
+| `config/static-publish.yml` | Non-secret static publishing settings (disabled by default) |
+| `docker/` | Apache vhost (includes TV stream proxy), `healthz.php` |
+| `scripts/`, `*.sh` | Runtime, backup, restore, rebuild and packaging tools |
+| `build/` | Core and image provenance, lock hash |
+| `deploy/static/` | Example IAM, CloudFront and credential files |
+| `docs/` | `source-inventory.md` (page inventory); `DEPLOYMENT.md` (placeholder only) |
+
+Not in Git (do not edit or commit): `vendor/`, `web/core/`, `web/*/contrib/`, Drupal scaffold files, `.secrets/`, `backups/`, uploaded files. There is no `config/sync/` directory.
+
+## Commands
+
+| Goal | Command | Effect on data |
+| --- | --- | --- |
+| First install into an empty checkout | `./install-site.sh [PORT]` | Creates secrets and database |
+| Start | `./start.sh` | Keeps data |
+| Start after code changes | `./start.sh --build` | Rebuilds image and clears cache; **does not run database updates** |
+| Run database updates | `./scripts/compose exec -T app vendor/bin/drush updatedb -y` | Changes database |
+| Clear cache | `./scripts/compose exec -T app vendor/bin/drush cr` | None |
+| Stop | `./shutdown-site.sh` | Keeps data |
+| Back up | `./backup.sh [NAME]` | Writes `backups/NAME.tar.gz` |
+| Restore into a new directory | `./restore.sh BACKUP NEW_DIR NAME [PORT]` | Creates a new site |
+| Replace this site from a backup | `./startup-site.sh [BACKUP]` | **Destroys current containers, volumes and image** |
+
+Always use `./scripts/compose` rather than bare `docker compose` (it supplies the env file).
+
+### Checks available without a running site
+
+```sh
+for f in $(git ls-files '*.php' '*.module' '*.install'); do php -l "$f"; done
+for f in $(git ls-files '*.sh') scripts/{backup,restore,compose,fetch-rds-ca,static-publish-worker}; do sh -n "$f"; done
+python3 -c 'import ast,glob; [ast.parse(open(f).read()) for f in glob.glob("scripts/*.py")]'
+```
+
+(The second line uses bash brace expansion.) These check syntax only. Behaviour must be verified in a running site, so say so if you could not do that.
+
+## Hard rules
+
+- Ask before running anything that destroys data (`startup-site.sh`, `docker compose down --volumes`) or publishes to S3.
+- Never commit secrets. AWS credentials come from environment variables, a task role, or the untracked `.secrets/static-publish.yml`.
+- `install-site.sh` sets the administrator to `admin` / `admin`. It is for local use only; change it before the site is reachable by anyone else.
+- Do not delete or renumber existing update hooks.
+- Content lives in the database and is edited by people. Never overwrite it without a guard that detects editor changes.
+
+## Conditional specifications
+
+### If you change fields, bundles, layouts, roles, workflow or editor settings (`site_content`)
+1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8041`, so next is `8042`).
+2. **Also call it from `site_content_install()`**, which lists update functions explicitly. Otherwise fresh installs miss the change.
+3. Make it idempotent. Use `site_content_add_field()` for new fields.
+4. Preserve translations and revisions. Save content changes as new revisions, and use a transaction for multi-entity changes.
+5. If a new field is translatable, pass `$translatable = TRUE`.
+6. Grant `site_editor` any new permission it needs.
+7. Rebuild, then run `updatedb`. Test on both an upgraded copy and a fresh install.
+
+Note: fresh install runs the base install steps, `install_header`, then `8021`–`8041`. It does **not** call `8001`–`8020`, so some homepage restructuring done there (for example `8014`) may be absent on a fresh install. Do not assume fresh and upgraded sites have identical content.
+
+### If you add a component bundle
+Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the `site_editorial` workflow; `site_editor` permissions; the bundle lists in `site_content_form_alter()` and the moderation widget alter in `site_content.module`; `ComponentRenderer::build()`; and the templates and CSS. `site_content_update_8021` and `8034` are examples (not necessarily complete for every item).
+
+### If you change `fnb_site.install`
+- `fnb_site_update_11001`–`11011`, `11015` and `11016` re-run `fnb_site_install()`, which **overwrites page `body` values**. Do not copy that pattern. Write a targeted update instead (next is `11017`).
+- `site_content` removes `body` from the page form and display. Visible content is in `field_site_sections`, so editing seed `body` HTML does not change an installed site.
+
+### If you change rendering or markup
+- Rendering path: `site_content_preprocess_node/page()` → `ComponentRenderer` → `templates/site-content-component.html.twig`.
+- Keep cache metadata: add tags, contexts and access dependencies for anything new you load.
+- Resolve entities through `DraftPreview::resolve()` so drafts and languages work.
+- Nesting is capped at depth 15 with cycle detection; keep both.
+- Header and footer are shared blocks found through state keys `site_content.header_id` and `footer_id`. `showreel_id` and `watch_live_id` identify special pages. Do not hard-code entity IDs.
+- Component labels ending in ` — page layout` have special handling (no edit pencil).
+- Older update hooks match content by page title, label or text. Renaming content does not re-run them.
+
+### If you change styles or front-end behaviour
+- Site CSS is `web/themes/custom/fnb/css/site.css`; many rules are minified on long lines, and later rules override earlier ones. Search the whole file for a selector before adding one.
+- Editor-only assets are in `site_content/css` and `js`, declared in `site_content.libraries.yml`.
+- New rich-text elements or classes must be allowed in the `fnb_editorial` filter **and** CKEditor source editing settings, through an update hook.
+- YouTube videos use the `site_youtube` bundle with `youtube-nocookie.com` embeds. Do not paste iframes into rich text.
+- Check narrow screens. Breakpoints in use include 520, 560, 760 and 900px, plus container queries.
+- Image provenance is recorded in `assets/source/README.md`; add new source images there.
+
+### If you change the live Radio / TV players
+- The stored layout key is `radio_player` for **both** radio and television; `field_live_service` selects which.
+- Player code spans `fnb_site.module`, `fnb_site/templates/components/fnb-live-player.html.twig`, and fields on the block (`field_player_entries`, `field_radio_common_js`).
+- Stream URLs are Drupal config (`fnb_site.settings`), edited at `/admin/config/media/fnb-streams`. Changing `config/install/` does not affect an installed site.
+- A new station needs changes in the config schema, install defaults, `FnbStreamsSettingsForm`, `fnb_site_stream_variables()` and an update hook.
+- `[stream:ID]` tokens in player HTML are replaced at render time.
+- TV streams from `stream.aboriginalbroadcasting.org` are relayed same-origin through `/quickroll4/` in `docker/apache.conf`. Only channels `broadcast1`–`4` and `schedfeed1.cgi` pass. A new feed needs the proxy rule (and for streams, the rewrite regex in `fnb_site.module`) updated. This proxy does not exist on a static S3 host.
+- Player HTML and JavaScript are output raw. Keep those fields restricted to `administer site configuration` (`site_content_entity_field_access()`).
+- Scripts load from jsDelivr at floating versions (`@1`, `@1.19`), so upstream releases can change behaviour.
+- The `hls-radio` / `hls-television` libraries in `fnb.libraries.yml` appear unreferenced; scripts come from the block field.
+
+### If you change publishing, preview or workflow
+- States are `draft` and `published`; default is `draft`.
+- "Publish page and its components" is `PagePublisher`: one language, dependencies first, locked, transactional, with a signed fingerprint of the reviewed revisions. It includes header and footer drafts, and does **not** deploy to S3.
+- Draft preview must never be cached (`DraftPreviewSubscriber`, `DraftPreviewRequestPolicy`).
+
+### If you change static export or S3 publishing
+- Flow: `StaticPublishForm` → `PublishJobs` → `scripts/static-publish-worker.php` → `StaticExporter` → `S3Publisher`.
+- Add any new setting to the allowed-key list and defaults in `PublishSettings::load()`; unknown keys are rejected.
+- The exporter fails on local Drupal forms, unknown internal links with unsupported extensions, and a missing front page. New file types must be added to its extension list.
+- Never expose credentials or process output in the UI or job files.
+- `S3Publisher::publish()` takes an injectable runner; use it to test without AWS.
+- Keep `publish.enabled: false` unless asked.
+
+### If you change dependencies, core or base images
+- Keep `composer.json`, `composer.lock`, `Dockerfile`, `compose.yaml`, `build/runtime.json` and `build/provenance.json` consistent, including `composer_lock_sha256`.
+- Restore requires `composer.lock` and `provenance.json` to match the backup **byte for byte**. Take a backup first and expect older backups not to restore onto the new source.
+- Add contributed modules with Composer, never by committing them.
+
+### If you add or rename a top-level file or directory
+Update every relevant list: `Dockerfile` `COPY`/`chmod`, the `tar` list in `scripts/backup`, `CODE` in `scripts/make-zip.py`, and `.gitignore` / `.dockerignore`.
+
+### If you deploy or restart non-local environments
+`docs/DEPLOYMENT.md` is only a placeholder. Do not infer a production procedure; ask.
+
+## Code conventions
+
+- Custom PHP: PSR-4 under `Drupal\<module>\`, two-space indent. Newer code is often compact with long lines; match the file you are editing.
+- Hooks are procedural functions in `.module` and `.install` files.
+- Some code is single-language by description but language-aware in practice (`Multilingual.php`). The modules declare no language dependency; keep language handling intact.
+
+## Known issues (as of `24b8963`)
+
+Found by reading the code; not reproduced in a running site. Remove entries once fixed.
+
+| Issue | Impact |
+| --- | --- |
+| `scripts/rebuild-site.py` checks volume label `io.trovio.site-root`; `compose.yaml` sets `io.site.site-root` | `./rebuild-site.sh` should fail ownership checks whenever project volumes exist |
+| Its `idle_publisher()` looks for `Drupal\trovio_content\...\PublishJobs`; the class is in `site_content` | The guard against interrupting a publish job never fires |
+| Archive names differ: `make-zip.py` writes `fnb-drupal-website.zip`; `make-zip.sh` help and `rebuild-site.py` use `trovio-drupal-website` / `fnb-drupal.zip` | `--archive` would not preserve the previous ZIP; instructions are wrong |
+| `scripts/backup` omits `install-site.sh`, `rebuild-site.sh`, `make-zip.sh` (and the image does not contain them) | Sites restored from `backup.sh` archives lack these tools |
+| `EmbedDocument.php`, `embed` library, `embed.js`, `embed.css` have no references | Apparently unused; confirm before building on them |
+| `README.md` says export needs further integration, but exporter code exists | Verify actual behaviour before relying on either |
+| `docs/source-inventory.md` references a missing `../HLS-proxy.md`, and says external links are excluded although the footer and players use external URLs | Documentation is partly out of date |
+
+Do not fix these as a side effect of unrelated work; raise them or fix them when asked.
+
+## Before you finish
+
+1. Run the syntax checks.
+2. If a site is available: `./start.sh --build`, `updatedb`, `drush cr`, then check affected pages both logged out and as `site_editor`, in draft and live views.
+3. Report what you verified and what you did not.
+4. Update `README.md`, `docs/` and this file if behaviour, commands or structure changed.
