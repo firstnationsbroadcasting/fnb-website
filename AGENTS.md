@@ -33,7 +33,7 @@ If `APP_ENV` is not `local`, the database connection requires TLS with the RDS C
 | `scripts/`, `*.sh` | Runtime, backup, restore, rebuild and packaging tools |
 | `build/` | Core and image provenance, lock hash |
 | `deploy/static/` | Example IAM, CloudFront and credential files |
-| `docs/` | `source-inventory.md` (page inventory); `DEPLOYMENT.md` (placeholder only) |
+| `docs/` | `source-inventory.md` (page inventory); `DEPLOYMENT.md` (local S3 publishing only; other deployment not written) |
 
 Not in Git (do not edit or commit): `vendor/`, `web/core/`, `web/*/contrib/`, Drupal scaffold files, `.secrets/`, `backups/`, uploaded files. There is no `config/sync/` directory.
 
@@ -149,7 +149,7 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 Update every relevant list: `Dockerfile` `COPY`/`chmod`, the `tar` list in `scripts/backup`, `CODE` in `scripts/make-zip.py`, and `.gitignore` / `.dockerignore`.
 
 ### If you deploy or restart non-local environments
-`docs/DEPLOYMENT.md` is only a placeholder. Do not infer a production procedure; ask.
+`docs/DEPLOYMENT.md` covers publishing to S3 from local Compose (credentials via `aws-vault`, profile `larrakia-deployer`). ECS/RDS deployment is not written. Do not infer a procedure; ask.
 
 ## Code conventions
 

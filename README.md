@@ -18,7 +18,7 @@ Create reusable blocks in Drupal’s Content blocks library at `/admin/content/b
 
 ## Static delivery and deployment
 
-`config/static-publish.yml` starts disabled. Export/download and S3 actions require the schema-specific static exporter integration to be completed. No AWS bucket, credentials or live destination is configured. `docs/DEPLOYMENT.md` describes the ECS/RDS/shared-storage deployment pattern. Credentials must be supplied through environment variables or task roles, never committed.
+`config/static-publish.yml` starts disabled. Export/download and S3 actions require the schema-specific static exporter integration to be completed. No AWS bucket, credentials or live destination is configured. `docs/DEPLOYMENT.md` describes the ECS/RDS/shared-storage deployment pattern. Credentials must be supplied through environment variables or task roles, never committed. For publishing to S3 from a local site with `aws-vault`, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#static-publishing-from-a-local-compose-site-to-s3).
 
 ## Theme and source inventory
 
