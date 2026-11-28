@@ -1,0 +1,45 @@
+<div class="news-page">
+  <div class="news-page__intro">
+    <h1>News{% if edit_url %} <a class="sc-edit-pencil news-page__edit" href="{{ edit_url }}" aria-label="Edit News page">✎</a>{% endif %}</h1>
+    <div class="news-search" role="search">
+      <label for="news-search">Search news</label>
+      <div><input id="news-search" value="{{ query }}" type="search" placeholder="Search news" data-news-search /><button type="button" data-news-search-clear>Clear</button></div>
+    </div>
+  </div>
+  <div class="news-page__columns{% if not sidebar %} news-page__columns--single{% endif %}">
+    {% if sidebar %}
+      <aside class="news-page__sidebar">
+        {% if sidebar.intro %}<div class="news-page__sidebar-text">{{ sidebar.intro }}</div>{% endif %}
+        {% if sidebar.embed_url %}<div class="news-page__embed"><iframe src="{{ sidebar.embed_url }}" title="News embedded content" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>{% endif %}
+        {% for audio in sidebar.audio_items %}<div class="news-page__audio"><span class="news-page__audio-label">{{ audio.label }}</span><span aria-hidden="true">🔊</span><audio controls preload="metadata" src="{{ audio.url }}">Audio player</audio></div>{% endfor %}
+      </aside>
+    {% endif %}
+    <div class="news-page__results">
+    {% if items %}
+    <div class="news-list" aria-live="polite">
+      {% for item in items %}
+        <article class="news-card" data-news-id="{{ item.id }}" data-news-search-text="{{ item.search_text }}">
+          <button class="news-card__link" type="button" data-news-open="{{ item.id }}"><span class="news-card__date">{{ item.date }}</span><span class="news-card__title">{{ item.heading }}</span></button>
+        </article>
+        <dialog class="news-dialog" data-news-dialog="{{ item.id }}" aria-labelledby="news-heading-{{ item.id }}">
+          <div class="news-dialog__inner">
+            <button class="news-dialog__close" type="button" data-news-close aria-label="Close news story">×</button>
+            <h2 id="news-heading-{{ item.id }}">{{ item.heading }}</h2>
+            <p class="news-card__date">{{ item.date }}</p>
+            {% if item.image %}<img class="news-dialog__media news-dialog__media--{{ item.image_position|clean_class }}" src="{{ item.image }}" alt="{{ item.image_alt }}">{% endif %}
+            {% if item.youtube and item.youtube_position != 'center' %}<div class="news-dialog__video news-dialog__media news-dialog__media--{{ item.youtube_position|clean_class }}"><iframe src="{{ item.youtube }}" title="{{ item.heading }} video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>{% endif %}
+            <div class="news-dialog__body">{{ item.body }}</div>
+            {% if item.youtube and item.youtube_position == 'center' %}<div class="news-dialog__video news-dialog__media news-dialog__media--center"><iframe src="{{ item.youtube }}" title="{{ item.heading }} video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>{% endif %}
+            {% if item.audio %}<div class="news-dialog__audio"><span aria-hidden="true">🔊</span><audio controls preload="metadata" src="{{ item.audio }}">Audio player</audio></div>{% endif %}
+            {% if item.edit_url %}<a class="sc-edit-pencil news-dialog__edit" href="{{ item.edit_url }}" aria-label="Edit {{ item.heading }}">✎</a>{% endif %}
+          </div>
+        </dialog>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="news-empty">{% if query %}No news items match “{{ query }}”.{% else %}No news items have been published yet.{% endif %}</p>
+    {% endif %}
+  {% if items %}<p class="news-empty" data-news-empty hidden>No news items match your search.</p>{% endif %}
+    </div>
+  </div>
+</div>

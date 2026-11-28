@@ -267,6 +267,67 @@ html{overflow-x:clip}.page-content>div>section.services-section{width:100cqw;max
 @container site-canvas (max-width: 32rem) {
   .footer-columns { grid-template-columns: 1fr; }
 }
+
+.news-page { display: flow-root; max-width: var(--max); margin: 0 auto; padding: 4rem 5vw 6rem; }
+.site-footer { clear: both; }
+.site-main:has(form.user-login-form) { display: grid; place-items: center; min-height: calc(100dvh - 10rem); padding: 3rem 5vw; }
+.site-main:has(form.user-login-form) .fnb-login-form { width: min(100%, 34rem); padding: clamp(1.5rem, 4vw, 3rem); background: white; box-shadow: 0 0.5rem 2rem rgb(23 25 26 / 12%); }
+.fnb-login-form .form-item { margin-block: 1.25rem; }
+.fnb-login-form label { display: block; margin-bottom: .4rem; font-size: 1.2rem; font-weight: 700; }
+.fnb-login-form input { width: 100%; padding: .8rem 1rem; border: 1px solid #777; border-radius: .2rem; font: 1.2rem/1.4 inherit; }
+.fnb-login-form .form-actions { margin-top: 1.5rem; }
+.fnb-login-form .form-submit { padding: .8rem 1.4rem; font-size: 1.15rem; }
+.dialog-off-canvas-main-canvas { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.dialog-off-canvas-main-canvas > .site-main { flex: 1 0 auto; }
+.dialog-off-canvas-main-canvas > .site-footer { flex: 0 0 auto; }
+.news-page__intro { display: grid; grid-template-columns: 1fr minmax(18rem, 28rem); gap: 2rem; align-items: end; margin-bottom: 2.5rem; }
+.news-page__intro h1 { margin: .2rem 0 0; font-family: 'Playfair Display', Georgia, serif; font-size: clamp(2.7rem, 6vw, 5.5rem); line-height: 1.05; }
+.news-page__edit { position: static !important; display: inline-grid; vertical-align: middle; width: 2.25rem; height: 2.25rem; margin-inline-start: .5rem; font-size: 1rem; }
+.news-page__columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(2rem, 5vw, 5rem); align-items: start; }
+.news-page__columns--single { display: block; }
+.news-page__sidebar { min-width: 0; }
+.news-page__sidebar-text > :first-child { margin-top: 0; }
+.news-page__embed { position: relative; aspect-ratio: 16 / 9; margin-top: 1.5rem; background: #101010; }
+.news-page__embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.news-page__audio { display: flex; align-items: center; gap: .75rem; margin-top: 1.5rem; color: var(--rust); }
+.news-page__audio-label { flex: 0 0 8rem; color: var(--ink); font-weight: 700; }
+.news-page__audio audio { min-width: 0; flex: 1; }
+.news-search { justify-self: end; width: 100%; }
+.news-search label { display: block; font-weight: 700; margin-bottom: .35rem; }
+.news-search > div { display: flex; gap: .5rem; }
+.news-search input { min-width: 0; flex: 1; padding: .7rem .8rem; border: 1px solid #777; border-radius: .25rem; font: inherit; }
+.news-search button { border: 0; background: var(--rust); color: white; padding: .7rem 1rem; border-radius: .25rem; font: inherit; font-weight: 700; cursor: pointer; }
+.news-list { max-height: min(38rem, calc(100dvh - 18rem)); overflow-y: auto; display: grid; gap: 0; padding: 0; }
+.news-card { width: 100%; min-width: 0; }
+.news-card:nth-of-type(even) .news-card__link { background: rgb(232 225 212 / 78%); }
+.news-card__link { display: flex; align-items: baseline; gap: .75rem; width: 100%; border: 0; background: transparent; color: inherit; padding: .2rem 0; text-align: left; font: inherit; cursor: pointer; }
+.news-card__link .news-card__date { flex: 0 0 9rem; white-space: nowrap; font: inherit; }
+.news-card__title { min-width: 0; overflow-wrap: anywhere; }
+.news-card__link:hover, .news-card__link:focus-visible { color: var(--rust); text-decoration: underline; }
+.news-card__date { margin: 0; color: #5c5a54; font-size: .9rem; font-weight: 700; }
+.news-card__audio { color: var(--rust); font-weight: 700; font-size: .9rem; }
+.news-empty { padding: 2rem; background: var(--cream); }
+.news-dialog { width: 80vw; max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); padding: 0; border: 0; border-radius: .35rem; box-shadow: 0 1rem 5rem rgb(0 0 0 / 40%); }
+.news-dialog:not([open]) { display: none; }
+.news-dialog[open] { display: block; }
+.news-dialog::backdrop { background: rgb(23 25 26 / 72%); }
+.news-dialog__inner { position: relative; max-height: calc(100dvh - 2rem); overflow-y: auto; padding: clamp(1.25rem, 4vw, 3rem); }
+.news-dialog__inner > img { display: block; width: 100%; max-height: 25rem; object-fit: cover; margin-bottom: 1.5rem; }
+.news-dialog__media--left { float: left; width: 48% !important; margin: 0 1.5rem 1rem 0; }
+.news-dialog__media--right { float: right; width: 48% !important; margin: 0 0 1rem 1.5rem; }
+.news-dialog__media--center { clear: both; float: none; width: 100%; margin: 1rem 0 1.5rem; }
+.news-dialog__body { overflow-wrap: anywhere; }
+.news-dialog__inner h2 { margin: .25rem 0 1.25rem; font: 700 clamp(2rem, 4vw, 3.25rem)/1.1 'Playfair Display', Georgia, serif; }
+.news-dialog__body { font-size: 1.08rem; }
+.news-dialog__video { position: relative; aspect-ratio: 16 / 9; margin-top: 1.75rem; background: #101010; }
+.news-dialog__video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.news-dialog__audio { display: flex; align-items: center; gap: .75rem; margin-top: 1.5rem; color: var(--rust); font-size: 1.4rem; }
+.news-dialog__audio audio { flex: 1; min-width: 0; }
+.news-dialog__close { position: sticky; top: 0; float: right; z-index: 1; display: grid; place-items: center; width: 2.35rem; height: 2.35rem; border: 0; background: var(--rust); color: white; border-radius: 0; font: 700 1.8rem/1 Arial, sans-serif; cursor: pointer; }
+.news-dialog__close:hover, .news-dialog__close:focus-visible { background: #7f2d1b; }
+.news-dialog__edit { position: absolute; right: 1rem; bottom: 1rem; }
+@media (max-width: 700px) { .news-page__intro { grid-template-columns: 1fr; gap: 1rem; } .news-search { justify-self: stretch; } }
+@media (max-width: 800px) { .news-page__columns { grid-template-columns: 1fr; gap: 2rem; } }
 /* Let the nearest configured panel show through unillustrated components. */
 :is(.sc-page-sections--background, .sc-background-panel) .sc-component,
 :is(.sc-page-sections--background, .sc-background-panel) .sc-component__content > :is(section, article, .broadcast-player) {

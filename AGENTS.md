@@ -83,7 +83,7 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 ## Conditional specifications
 
 ### If you change fields, bundles, layouts, roles, workflow or editor settings (`site_content`)
-1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8041`, so next is `8042`).
+1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8044`, so next is `8045`).
 2. **Also call it from `site_content_install()`**, which lists update functions explicitly. Otherwise fresh installs miss the change.
 3. Make it idempotent. Use `site_content_add_field()` for new fields.
 4. Preserve translations and revisions. Save content changes as new revisions, and use a transaction for multi-entity changes.
@@ -91,13 +91,13 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 6. Grant `site_editor` any new permission it needs.
 7. Rebuild, then run `updatedb`. Test on both an upgraded copy and a fresh install.
 
-Note: fresh install runs the base install steps, `install_header`, then `8021`–`8041`. It does **not** call `8001`–`8020`, so some homepage restructuring done there (for example `8014`) may be absent on a fresh install. Do not assume fresh and upgraded sites have identical content.
+Note: fresh install runs the base install steps, `install_header`, then `8021`–`8044`. It does **not** call `8001`–`8020`, so some homepage restructuring done there (for example `8014`) may be absent on a fresh install. Do not assume fresh and upgraded sites have identical content.
 
 ### If you add a component bundle
 Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the `site_editorial` workflow; `site_editor` permissions; the bundle lists in `site_content_form_alter()` and the moderation widget alter in `site_content.module`; `ComponentRenderer::build()`; and the templates and CSS. `site_content_update_8021` and `8034` are examples (not necessarily complete for every item).
 
 ### If you change `fnb_site.install`
-- `fnb_site_update_11001`–`11011`, `11015` and `11016` re-run `fnb_site_install()`, which **overwrites page `body` values**. Do not copy that pattern. Write a targeted update instead (next is `11017`).
+- `fnb_site_update_11001`–`11011`, `11015` and `11016` re-run `fnb_site_install()`, which **overwrites page `body` values**. Do not copy that pattern. Write a targeted update instead (next is `11024`).
 - `site_content` removes `body` from the page form and display. Visible content is in `field_site_sections`, so editing seed `body` HTML does not change an installed site.
 
 ### If you change rendering or markup

@@ -2,12 +2,41 @@
 
 function fnb_site_theme(): array {
   return [
+    'fnb_news_listing' => [
+      'variables' => ['items' => [], 'query' => '', 'sidebar' => [], 'edit_url' => NULL],
+      'template' => 'news-listing',
+      'path' => \Drupal::service('extension.list.module')->getPath('fnb_site') . '/templates',
+    ],
     'fnb_live_player' => [
       'variables' => ['guide_url' => '', 'guide_title' => '', 'advisory' => '', 'service' => 'radio', 'subtitle' => [], 'heading' => '', 'group_label' => '', 'players' => [], 'common_scripts' => ''],
       'template' => 'components/fnb-live-player',
     ],
   ];
 }
+
+/** Add the public News link to the structured shared navigation. */
+function fnb_site_install_news_menu_link(): void {
+  $header_id = \Drupal::state()->get('site_content.header_id');
+  $header = $header_id ? \Drupal\block_content\Entity\BlockContent::load($header_id) : NULL;
+  if (!$header || !$header->hasField('field_header_menu')) return;
+  foreach ($header->get('field_header_menu') as $item) {
+    if ($item->title === 'News') return;
+  }
+  $header->get('field_header_menu')->appendItem(['title' => 'News', 'uri' => 'internal:/news']);
+  $header->setNewRevision(TRUE);
+  $header->save();
+}
+
+/** Keep the standard node delete action available for News item editors. */
+function fnb_site_form_node_fnb_news_edit_form_alter(array &$form): void {
+  if (isset($form['actions']['delete'])) $form['actions']['delete']['#access'] = TRUE;
+}
+
+/** Keep the Drupal login form visually consistent with the public site. */
+function fnb_site_form_user_login_form_alter(array &$form): void {
+  $form['#attributes']['class'][] = 'fnb-login-form';
+}
+
 
 /** Build the live player controls wherever the editor places the component. */
 function fnb_site_live_player(\Drupal\block_content\BlockContentInterface $block, array $subtitle = []): array {

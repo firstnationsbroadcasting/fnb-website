@@ -6,6 +6,7 @@ use Drupal\path_alias\Entity\PathAlias;
 use Drupal\filter\Entity\FilterFormat;
 
 function fnb_site_install(): void {
+  fnb_site_install_news_schema();
   if (!FilterFormat::load('fnb_editorial')) {
     FilterFormat::create([
       'format' => 'fnb_editorial',
@@ -81,7 +82,157 @@ function fnb_site_install(): void {
     PathAlias::create(['path' => '/node/' . $node->id(), 'alias' => $page['alias'], 'langcode' => 'en'])->save();
   }
   fnb_site_refresh_media_sections();
+  fnb_site_install_news_menu_link();
   \Drupal::configFactory()->getEditable('system.site')->set('page.front', '/first-nations-broadcasting')->save();
+}
+
+/** Create the structured, revisionable News item type used by the News page. */
+function fnb_site_install_news_schema(): void {
+  $type = NodeType::load('fnb_news');
+  if (!$type) {
+    $type = NodeType::create(['type' => 'fnb_news', 'name' => 'News item', 'new_revision' => TRUE, 'display_submitted' => FALSE]);
+    $type->save();
+  }
+  $type->setDisplaySubmitted(FALSE);
+  $type->save();
+
+  $body_storage = \Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'body');
+  if (!$body_storage) return;
+  if (!\Drupal\field\Entity\FieldConfig::loadByName('node', 'fnb_news', 'body')) {
+    \Drupal\field\Entity\FieldConfig::create(['field_storage' => $body_storage, 'bundle' => 'fnb_news', 'label' => 'News text', 'settings' => ['display_summary' => FALSE]])->save();
+  }
+
+  if (!\Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'field_news_date')) {
+    \Drupal\field\Entity\FieldStorageConfig::create([
+      'field_name' => 'field_news_date', 'entity_type' => 'node', 'type' => 'datetime', 'cardinality' => 1,
+      'settings' => ['datetime_type' => 'date'],
+    ])->save();
+  }
+  if (!\Drupal\field\Entity\FieldConfig::loadByName('node', 'fnb_news', 'field_news_date')) {
+    \Drupal\field\Entity\FieldConfig::create([
+      'field_storage' => \Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'field_news_date'),
+      'bundle' => 'fnb_news', 'label' => 'News date',
+      'default_value' => [['default_date_type' => 'now', 'default_date' => '']],
+    ])->save();
+  }
+  else {
+    \Drupal\field\Entity\FieldConfig::loadByName('node', 'fnb_news', 'field_news_date')
+      ->setDefaultValue([['default_date_type' => 'now', 'default_date' => '']])->save();
+  }
+
+  if (!\Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'field_news_youtube')) {
+    \Drupal\field\Entity\FieldStorageConfig::create(['field_name' => 'field_news_youtube', 'entity_type' => 'node', 'type' => 'string', 'cardinality' => 1])->save();
+  }
+  if (!\Drupal\field\Entity\FieldConfig::loadByName('node', 'fnb_news', 'field_news_youtube')) {
+    \Drupal\field\Entity\FieldConfig::create([
+      'field_storage' => \Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'field_news_youtube'),
+      'bundle' => 'fnb_news', 'label' => 'YouTube video URL',
+      'description' => 'Optional YouTube URL. The video is displayed in the news detail window.',
+    ])->save();
+  }
+  if (!\Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'field_news_audio')) {
+    \Drupal\field\Entity\FieldStorageConfig::create(['field_name' => 'field_news_audio', 'entity_type' => 'node', 'type' => 'link', 'cardinality' => 1])->save();
+  }
+  if (!\Drupal\field\Entity\FieldConfig::loadByName('node', 'fnb_news', 'field_news_audio')) {
+    \Drupal\field\Entity\FieldConfig::create([
+      'field_storage' => \Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'field_news_audio'),
+      'bundle' => 'fnb_news', 'label' => 'Audio URL',
+      'description' => 'Optional audio file URL for this news item.',
+    ])->save();
+  }
+
+  if (!\Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'field_news_image')) {
+    \Drupal\field\Entity\FieldStorageConfig::create([
+      'field_name' => 'field_news_image', 'entity_type' => 'node', 'type' => 'image', 'cardinality' => 1,
+      'settings' => ['uri_scheme' => 'public', 'default_image' => ['uuid' => NULL, 'alt' => '', 'title' => '', 'width' => NULL, 'height' => NULL]],
+    ])->save();
+  }
+  if (!\Drupal\field\Entity\FieldConfig::loadByName('node', 'fnb_news', 'field_news_image')) {
+    \Drupal\field\Entity\FieldConfig::create([
+      'field_storage' => \Drupal\field\Entity\FieldStorageConfig::loadByName('node', 'field_news_image'),
+      'bundle' => 'fnb_news', 'label' => 'Optional picture',
+      'settings' => ['alt_field' => TRUE, 'alt_field_required' => TRUE, 'title_field' => FALSE],
+    ])->save();
+  }
+
+  foreach ([
+    'field_news_image_position' => ['Picture placement', 'Choose whether the picture sits beside the text or is centered above it.'],
+    'field_news_youtube_position' => ['Video placement', 'Choose whether the video sits beside the text or is centered above it.'],
+  ] as $field_name => [$label, $description]) {
+    if (!\Drupal\field\Entity\FieldStorageConfig::loadByName('node', $field_name)) {
+      \Drupal\field\Entity\FieldStorageConfig::create([
+        'field_name' => $field_name, 'entity_type' => 'node', 'type' => 'list_string', 'cardinality' => 1,
+        'settings' => ['allowed_values' => ['left' => 'Left of text', 'right' => 'Right of text', 'center' => 'Centered above text']],
+      ])->save();
+    }
+    if (!\Drupal\field\Entity\FieldConfig::loadByName('node', 'fnb_news', $field_name)) {
+      \Drupal\field\Entity\FieldConfig::create([
+        'field_storage' => \Drupal\field\Entity\FieldStorageConfig::loadByName('node', $field_name),
+        'bundle' => 'fnb_news', 'label' => $label, 'description' => $description, 'default_value' => [['value' => 'center']],
+      ])->save();
+    }
+  }
+
+  $view = \Drupal\Core\Entity\Entity\EntityViewDisplay::load('node.fnb_news.default') ?: \Drupal\Core\Entity\Entity\EntityViewDisplay::create(['targetEntityType' => 'node', 'bundle' => 'fnb_news', 'mode' => 'default', 'status' => TRUE]);
+  $view->removeComponent('body');
+  $view->removeComponent('field_news_image');
+  $view->save();
+  $form = \Drupal\Core\Entity\Entity\EntityFormDisplay::load('node.fnb_news.default') ?: \Drupal\Core\Entity\Entity\EntityFormDisplay::create(['targetEntityType' => 'node', 'bundle' => 'fnb_news', 'mode' => 'default', 'status' => TRUE]);
+  $form->setComponent('field_news_date', ['type' => 'datetime_default', 'weight' => 9]);
+  $form->setComponent('body', ['type' => 'text_textarea', 'weight' => 10]);
+  $form->setComponent('field_news_image', ['type' => 'image_image', 'weight' => 11]);
+  $form->setComponent('field_news_image_position', ['type' => 'options_select', 'weight' => 12]);
+  $form->setComponent('field_news_youtube', ['type' => 'string_textfield', 'weight' => 13]);
+  $form->setComponent('field_news_youtube_position', ['type' => 'options_select', 'weight' => 14]);
+  $form->setComponent('field_news_audio', ['type' => 'link_default', 'weight' => 15]);
+  $form->save();
+}
+
+/** Install or repair the News schema when upgrading an existing site. */
+function fnb_site_update_11017(): void {
+  fnb_site_install_news_schema();
+  fnb_site_install_news_menu_link();
+}
+
+/** Add optional media fields to existing News items. */
+function fnb_site_update_11018(): void {
+  fnb_site_install_news_schema();
+}
+
+/** Add configurable picture and video placement to News items. */
+function fnb_site_update_11020(): void {
+  fnb_site_install_news_schema();
+}
+
+/** Keep News media placement selectors beside their matching media fields. */
+function fnb_site_update_11021(): void {
+  $form = \Drupal\Core\Entity\Entity\EntityFormDisplay::load('node.fnb_news.default');
+  if (!$form) return;
+  $form->setComponent('field_news_image', ['type' => 'image_image', 'weight' => 11]);
+  $form->setComponent('field_news_image_position', ['type' => 'options_select', 'weight' => 12]);
+  $form->setComponent('field_news_youtube', ['type' => 'string_textfield', 'weight' => 13]);
+  $form->setComponent('field_news_youtube_position', ['type' => 'options_select', 'weight' => 14]);
+  $form->setComponent('field_news_audio', ['type' => 'link_default', 'weight' => 15]);
+  $form->save();
+}
+
+/** Add defaults for optional editable News page content. */
+function fnb_site_update_11022(): void {
+  $config = \Drupal::configFactory()->getEditable('fnb_site.settings');
+  if ($config->get('news_page') === NULL) {
+    $config->set('news_page', ['intro' => ['value' => '', 'format' => 'fnb_editorial'], 'embed_url' => '', 'audio_url' => '', 'audio_items' => []])->save();
+  }
+}
+
+/** Add the labeled audio URL list to News page settings. */
+function fnb_site_update_11023(): void {
+  $config = \Drupal::configFactory()->getEditable('fnb_site.settings');
+  if ($config->get('news_page.audio_items') === NULL) $config->set('news_page.audio_items', [])->save();
+}
+
+/** Ensure date defaults include the complete date widget value. */
+function fnb_site_update_11019(): void {
+  fnb_site_install_news_schema();
 }
 
 /** Refreshes the source-specific page sections using localized images and media embeds. */

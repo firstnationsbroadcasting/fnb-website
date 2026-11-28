@@ -9,3 +9,10 @@ television:
   darwin_tv: 'https://stream.aboriginalbroadcasting.org/quickroll4/stream_video.cgi/broadcast4/0.m3u8'
   tourism_tv: 'https://stream.aboriginalbroadcasting.org/quickroll4/stream_video.cgi/broadcast2/0.m3u8'
   business_tv: 'https://stream.aboriginalbroadcasting.org/quickroll4/stream_video.cgi/broadcast3/0.m3u8'
+news_page:
+  intro:
+    value: ''
+    format: fnb_editorial
+  embed_url: ''
+  audio_url: ''
+  audio_items: []

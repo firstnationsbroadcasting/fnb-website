@@ -3,3 +3,9 @@ fnb_site.stream_settings:
   description: 'Configure HLS proxy URLs for the Radio and Television page player templates.'
   route_name: fnb_site.stream_settings
   parent: system.admin_config_media
+
+fnb_site.news_settings:
+  title: 'News page settings'
+  description: 'Configure optional introductory, embedded, and audio content on the News page.'
+  route_name: fnb_site.news_settings
+  parent: system.admin_config_content

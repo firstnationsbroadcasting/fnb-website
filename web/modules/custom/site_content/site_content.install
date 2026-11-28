@@ -46,7 +46,39 @@ function site_content_install(): void {
   site_content_update_8039();
   site_content_update_8040();
   site_content_update_8041();
+  site_content_update_8042();
+  site_content_update_8043();
+  site_content_update_8044();
   \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+/** Include the structured news node type in the editorial workflow. */
+function site_content_update_8042(): void {
+  $workflow = \Drupal\workflows\Entity\Workflow::load('site_editorial');
+  if (!$workflow) return;
+  $settings = $workflow->getTypePlugin()->getConfiguration();
+  $settings['entity_types']['node'] = array_values(array_unique(array_merge($settings['entity_types']['node'] ?? [], ['fnb_news'])));
+  $workflow->getTypePlugin()->setConfiguration($settings);
+  $workflow->save();
+}
+
+/** Allow site editors to manage the structured News item type. */
+function site_content_update_8043(): void {
+  $role = \Drupal\user\Entity\Role::load('site_editor');
+  if (!$role) return;
+  foreach (['create fnb_news content', 'edit any fnb_news content', 'delete any fnb_news content'] as $permission) $role->grantPermission($permission);
+  $role->save();
+}
+
+/** Add a centered option for photo-and-text components. */
+function site_content_update_8044(): void {
+  $field = FieldStorageConfig::loadByName('block_content', 'field_photo_position');
+  if (!$field) return;
+  $values = $field->getSetting('allowed_values') ?: [];
+  if (!isset($values['center'])) {
+    $values['center'] = 'Center photo, text below';
+    $field->setSetting('allowed_values', $values)->save();
+  }
 }
 
 function site_content_install_schema(): void {
@@ -270,6 +302,7 @@ function site_content_install_role(): void {
     'access content',
     'access block library',
     'create fnb_page content', 'edit any fnb_page content',
+    'create fnb_news content', 'edit any fnb_news content', 'delete any fnb_news content',
     'create site_component block content', 'edit any site_component block content', 'delete any site_component block content',
     'create site_youtube block content', 'edit any site_youtube block content', 'delete any site_youtube block content',
     'preview site drafts', 'use site_editorial transition create_new_draft', 'use site_editorial transition publish',

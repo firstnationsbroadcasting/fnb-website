@@ -7,6 +7,6 @@
     {% if showreel_edit_url %}{{ include('@site_content/site-edit-pencil.html.twig', {url: showreel_edit_url, label: 'Edit Showreel video'}) }}{% endif %}
   </main>
 {% else %}
-  <main id="main" class="site-main">{{ page.content }}</main>
+  <main id="main" class="site-main">{% if fnb_news_listing %}{{ fnb_news_listing }}{% else %}{{ page.content }}{% endif %}</main>
 {% endif %}
 {{ site_content_footer }}

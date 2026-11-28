@@ -5,6 +5,9 @@ global:
       css/editor-colours.css: {}
   js:
     js/site.js: {}
+news:
+  js:
+    js/news.js: {}
 hls-radio:
   css:
     theme:

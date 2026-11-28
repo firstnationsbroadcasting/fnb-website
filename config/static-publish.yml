@@ -1,15 +1,15 @@
 # Commit non-secret destination settings only; credentials use environment/task roles.
 aws:
-  region: ap-southeast-2
-  bucket: ''
-  prefix: ''
-  cloudfront_distribution_id: ''
+  region: us-east-1
+  bucket: multi-site-hosting-sitebucket-yu8cqngchwhx
+  prefix: site1
+  cloudfront_distribution_id: E3JURWKWVN3OSZ
 site:
-  public_url: http://localhost:8080
+  public_url: https://test.aboriginalbroadcasting.org/
   source_url: http://app:8080
   source_host: localhost
 publish:
-  enabled: false
+  enabled: true
   delete_obsolete_files: true
   allow_bucket_root: false
   minimum_pages: 1

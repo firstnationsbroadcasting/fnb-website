@@ -6,3 +6,4 @@ dependencies:
   - drupal:node
   - drupal:path_alias
   - drupal:block
+  - drupal:datetime

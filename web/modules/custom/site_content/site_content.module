@@ -243,6 +243,9 @@ function site_content_preprocess_page(array &$variables): void {
   $variables['site_content_header'] = \Drupal\site_content\ComponentRenderer::shared('header');
   $variables['site_content_footer'] = \Drupal\site_content\ComponentRenderer::shared('footer');
   $variables['site_content_editor_controls'] = \Drupal\site_content\DraftPreview::controls();
+  if ($route->getRouteName() === 'fnb_site.news' || \Drupal::request()->getPathInfo() === '/news') {
+    $variables['fnb_news_listing'] = (new \Drupal\fnb_site\Controller\NewsController())->listing(\Drupal::request());
+  }
 }
 
 /** Implements hook_preprocess_node(). */

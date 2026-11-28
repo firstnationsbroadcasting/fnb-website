@@ -37,3 +37,35 @@ fnb_site.settings:
         business_tv:
           type: string
           label: 'Business TV stream URL'
+    news_page:
+      type: mapping
+      label: 'News page content'
+      mapping:
+        intro:
+          type: mapping
+          label: 'News page rich text'
+          mapping:
+            value:
+              type: text
+              label: 'Rich text value'
+            format:
+              type: string
+              label: 'Text format'
+        embed_url:
+          type: uri
+          label: 'External embedded HTML URL'
+        audio_url:
+          type: uri
+          label: 'External audio URL'
+        audio_items:
+          type: sequence
+          label: 'Labeled audio URLs'
+          sequence:
+            type: mapping
+            mapping:
+              label:
+                type: label
+                label: 'Audio label'
+              url:
+                type: uri
+                label: 'Audio URL'

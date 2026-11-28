@@ -5,3 +5,19 @@ fnb_site.stream_settings:
     _title: 'FNB live stream players'
   requirements:
     _permission: 'administer site configuration'
+
+fnb_site.news_settings:
+  path: '/admin/config/content/fnb-news'
+  defaults:
+    _form: '\Drupal\fnb_site\Form\FnbNewsSettingsForm'
+    _title: 'News page settings'
+  requirements:
+    _permission: 'administer site configuration'
+
+fnb_site.news:
+  path: '/news'
+  defaults:
+    _controller: '\Drupal\fnb_site\Controller\NewsController::listing'
+    _title: 'News'
+  requirements:
+    _access: 'TRUE'

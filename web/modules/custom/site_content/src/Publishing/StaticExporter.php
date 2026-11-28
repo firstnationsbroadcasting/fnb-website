@@ -71,6 +71,9 @@ final class StaticExporter {
       }
       foreach($links as $target) $this->alternates[$target]=$links;
     }
+    // The News listing is a controller route, so it has no node alias for the
+    // inventory to discover. Register it explicitly for static exports.
+    $this->pages['/news'] = '/news/';
     $targets = array_values(array_unique($this->pages));
     if (!in_array('/', $targets, TRUE) || count($targets) < $this->settings['publish']['minimum_pages'] || count($targets) > $this->settings['publish']['maximum_pages']) throw new \RuntimeException('Published page count or front page failed validation.');
     foreach ($targets as $path) {
