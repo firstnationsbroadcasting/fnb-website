@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Guidance for agents changing this repository: First Nations Broadcasting public website, Drupal 11.4.11, run with Docker Compose.
-Derived from commit `24b8963`. Where this file and the code disagree, trust the code and update this file.
+Derived from commit `24b8963`, updated with the static export fix. Where this file and the code disagree, trust the code and update this file.
 
 ## Environment
 
@@ -62,6 +62,7 @@ python3 -c 'import ast,glob; [ast.parse(open(f).read()) for f in glob.glob("scri
 ```
 
 (The second line uses bash brace expansion.) These check syntax only. Behaviour must be verified in a running site, so say so if you could not do that.
+Sandboxed agents may be unable to pull the pinned images or Composer packages; check this early. Small stand-ins for Drupal classes can exercise isolated logic, but do not replace a site test.
 
 ## Hard rules
 
@@ -127,6 +128,13 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 ### If you change static export or S3 publishing
 - Flow: `StaticPublishForm` → `PublishJobs` → `scripts/static-publish-worker.php` → `StaticExporter` → `S3Publisher`.
 - Add any new setting to the allowed-key list and defaults in `PublishSettings::load()`; unknown keys are rejected.
+- `system.site` `page.front` may be an alias or `/node/ID`. Resolve it through `path_alias.manager`; never compare it to one form only (`Multilingual::nodeUrl()`).
+- Every link form of a page (front URL, alias, `/node/ID`) must be mapped in `StaticExporter::$pages`.
+- Twig `escape('css')` turns `/` into `\2F `. The exporter decodes CSS escapes before resolving `url()`.
+- Asset paths in inline `style` attributes must stay root-relative: browsers resolve `url()` in a CSS custom property against the stylesheet that uses it. The export therefore has to be served from a domain root.
+- TV streams and the programme guide use `/quickroll4/`, proxied by Apache. A plain S3 / CloudFront export has no such route, so they will not work there without an equivalent.
+- To diagnose a failed export, read the job message at `/admin/content/site/publish` and `./scripts/compose logs publisher`. The exporter stops at the first error, so rerun after each fix.
+- The `publisher` service runs the same image as `app`; rebuild with `./start.sh --build` so both get code changes.
 - The exporter fails on local Drupal forms, unknown internal links with unsupported extensions, and a missing front page. New file types must be added to its extension list.
 - Never expose credentials or process output in the UI or job files.
 - `S3Publisher::publish()` takes an injectable runner; use it to test without AWS.
@@ -149,7 +157,7 @@ Update every relevant list: `Dockerfile` `COPY`/`chmod`, the `tar` list in `scri
 - Hooks are procedural functions in `.module` and `.install` files.
 - Some code is single-language by description but language-aware in practice (`Multilingual.php`). The modules declare no language dependency; keep language handling intact.
 
-## Known issues (as of `24b8963`)
+## Known issues
 
 Found by reading the code; not reproduced in a running site. Remove entries once fixed.
 

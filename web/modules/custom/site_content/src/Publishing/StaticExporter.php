@@ -36,6 +36,10 @@ final class StaticExporter {
     $config = $db->select('config', 'c')->fields('c')->orderBy('collection')->orderBy('name')->execute()->fetchAll();
     return [$result, hash('sha256', serialize([$result, $blocks, $config]))];
   }
+  private function canonicalPath($node, $language): string {
+    $url = \Drupal\site_content\Multilingual::url($node->toUrl('canonical'), $language);
+    return rtrim(parse_url($url, PHP_URL_PATH) ?: '/', '/') ?: '/';
+  }
   public function run(): array {
     [$nodes, $snapshot] = $this->inventory();
     $languages=\Drupal::languageManager()->getLanguages();
@@ -50,6 +54,8 @@ final class StaticExporter {
         $target=rtrim($path,'/') . '/';
         $links[$code]=$target;
         $this->pages[rtrim($path,'/') ?: '/']=$target;
+        // Menus and body links use the alias, including for the front page.
+        $this->pages[$this->canonicalPath($node, $language)]=$target;
         $prefix=\Drupal::config('language.negotiation')->get('url.prefixes.'.$code) ?: '';
         $this->pages[($prefix ? '/'.$prefix : '').'/node/'.$id]=$target;
       }
@@ -59,6 +65,7 @@ final class StaticExporter {
         if(isset($links[$code]))continue;
         $fallback=\Drupal\site_content\Multilingual::nodeUrl($node,$language);
         $this->pages[rtrim(parse_url($fallback,PHP_URL_PATH) ?: '/', '/') ?: '/']=$links[$default];
+        $this->pages[$this->canonicalPath($node, $language)]=$links[$default];
         $prefix=\Drupal::config('language.negotiation')->get('url.prefixes.'.$code) ?: '';
         $this->pages[($prefix ? '/'.$prefix : '').'/node/'.$id]=$links[$default];
       }
@@ -107,7 +114,7 @@ final class StaticExporter {
     if (!is_dir(dirname($file)) && !mkdir(dirname($file), 0700, TRUE)) throw new \RuntimeException('Cannot create export folder.');
     if (file_put_contents($file, $data) === FALSE) throw new \RuntimeException('Cannot write export file.');
   }
-  private function url(string $value, string $base, bool $asset = FALSE, ?string $outputBase = NULL): string {
+  private function url(string $value, string $base, bool $asset = FALSE, ?string $outputBase = NULL, bool $rootRelative = FALSE): string {
     $value = trim($value);
     if ($value === '' || $value[0] === '#' || preg_match('~^(?:data|mailto|tel|blob):~i', $value)) return $value;
     if (preg_match('~^(?:javascript|file):~i', $value)) return '#';
@@ -136,12 +143,20 @@ final class StaticExporter {
       if ($extension === 'css') $data = $this->css($data, $path, $target);
       $this->save($target, $data);
     }
+    if ($rootRelative) return $this->assets[$request] . ($uri->getFragment() !== '' ? '#' . $uri->getFragment() : '');
     // Resolve against the exported document, not the original Drupal CSS path.
     $relative = (string) UriResolver::relativize(new Uri('https://static.invalid' . ($outputBase ?? $base)), new Uri('https://static.invalid' . $this->assets[$request]));
     return $relative . ($uri->getFragment() !== '' ? '#' . $uri->getFragment() : '');
   }
-  private function css(string $css, string $base, ?string $outputBase = NULL): string {
-    $css = preg_replace_callback('~url\(\s*([\'"]?)(.*?)\1\s*\)~is', fn($m) => 'url("' . $this->url($m[2], $base, TRUE, $outputBase) . '")', $css);
+  private function css(string $css, string $base, ?string $outputBase = NULL, bool $rootRelative = FALSE): string {
+    $css = preg_replace_callback('~url\(\s*([\'"]?)(.*?)\1\s*\)~is', function ($m) use ($base, $outputBase, $rootRelative) {
+      // Twig's CSS escaper writes "/" as "\2F ", so decode before resolving.
+      $value = trim(preg_replace_callback('~\\\\(?:([0-9a-f]{1,6})[ \t\r\n\f]?|([^\r\n\f]))~i',
+        fn($e) => isset($e[2]) ? $e[2] : (mb_chr(hexdec($e[1]), 'UTF-8') ?: "\u{FFFD}"), trim($m[2])));
+      $url = $this->url($value, $base, TRUE, $outputBase, $rootRelative);
+      // Leave data: and external references exactly as written.
+      return $url === $value ? $m[0] : 'url("' . addcslashes($url, '"\\') . '")';
+    }, $css);
     return preg_replace_callback('~(@import\s+)([\'"])(.*?)\2~i', fn($m) => $m[1] . '"' . $this->url($m[3], $base, TRUE, $outputBase) . '"', $css);
   }
   private function html(string $html, string $base): string {
@@ -172,7 +187,9 @@ final class StaticExporter {
         elseif (in_array($el->getAttribute('rel'), ['shortlink','edit-form'], TRUE)) $el->removeAttribute('href');
         else $el->setAttribute('href', $this->url($el->getAttribute('href'), $base, TRUE));
       }
-      if ($el->hasAttribute('style')) $el->setAttribute('style', $this->css($el->getAttribute('style'), $base));
+      // Browsers resolve url() in a custom property against the stylesheet that
+      // uses it, not the page, so inline styles need root-relative asset paths.
+      if ($el->hasAttribute('style')) $el->setAttribute('style', $this->css($el->getAttribute('style'), $base, NULL, TRUE));
       if ($el->hasAttribute('srcset') && !str_contains($el->getAttribute('srcset'), 'data:')) {
         $items = explode(',', $el->getAttribute('srcset'));
         foreach ($items as &$item) { $parts = preg_split('/\s+/', trim($item), 2); $item = $this->url($parts[0], $base, TRUE) . (isset($parts[1]) ? ' ' . $parts[1] : ''); } unset($item);

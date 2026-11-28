@@ -52,7 +52,13 @@ final class Multilingual {
 
   public static function nodeUrl(\Drupal\node\NodeInterface $node, LanguageInterface $language): string {
     $front = \Drupal::config('system.site')->get('page.front');
-    $url = $front === '/node/'.$node->id() ? Url::fromRoute('<front>') : $node->toUrl('canonical');
+    // The front page setting may hold the internal path or one of its aliases.
+    $aliases = \Drupal::service('path_alias.manager');
+    $is_front = FALSE;
+    foreach ([$language->getId(), \Drupal::languageManager()->getDefaultLanguage()->getId()] as $langcode) {
+      $is_front = $is_front || $aliases->getPathByAlias((string) $front, $langcode) === '/node/'.$node->id();
+    }
+    $url = $is_front ? Url::fromRoute('<front>') : $node->toUrl('canonical');
     return self::url($url, $language);
   }
 
