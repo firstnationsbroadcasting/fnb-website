@@ -83,7 +83,7 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 ## Conditional specifications
 
 ### If you change fields, bundles, layouts, roles, workflow or editor settings (`site_content`)
-1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8049`, so next is `8050`).
+1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8051`, so next is `8052`).
 2. **Also call it from `site_content_install()`**, which lists update functions explicitly. Otherwise fresh installs miss the change.
 3. Make it idempotent. Use `site_content_add_field()` for new fields.
 4. Preserve translations and revisions. Save content changes as new revisions, and use a transaction for multi-entity changes.
@@ -91,19 +91,27 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 6. Grant `site_editor` any new permission it needs.
 7. Rebuild, then run `updatedb`. Test on both an upgraded copy and a fresh install.
 
-Note: fresh install runs the base install steps, `install_header`, then `8021`–`8049`. It does **not** call `8001`–`8020`, so some homepage restructuring done there (for example `8014`) may be absent on a fresh install. Do not assume fresh and upgraded sites have identical content.
+Note: fresh install runs the base install steps, `install_header`, then `8021`–`8050`. It does **not** call `8001`–`8020`, so some homepage restructuring done there (for example `8014`) may be absent on a fresh install. Do not assume fresh and upgraded sites have identical content.
 
 ### If you add a component bundle
 Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the `site_editorial` workflow; `site_editor` permissions; the bundle lists in `site_content_form_alter()` and the moderation widget alter in `site_content.module`; `ComponentRenderer::build()`; and the templates and CSS. `site_content_update_8021` and `8034` are examples (not necessarily complete for every item).
 
 ### If you change `fnb_site.install`
-- `fnb_site_update_11001`–`11011`, `11015` and `11016` re-run `fnb_site_install()`, which **overwrites page `body` values**. Do not copy that pattern. Write a targeted update instead (next is `11040`).
+- `fnb_site_update_11001`–`11011`, `11015` and `11016` re-run `fnb_site_install()`, which **overwrites page `body` values**. Do not copy that pattern. Write a targeted update instead (next is `11051`).
 - `site_content` removes `body` from the page form and display. Visible content is in `field_site_sections`, so editing seed `body` HTML does not change an installed site.
 
 ### If you change rendering or markup
 - Rendering path: `site_content_preprocess_node/page()` → `ComponentRenderer` → `templates/site-content-component.html.twig`.
 - `/fnb/news` is an editable `fnb_page` in the FNB site (stored internally as the `/news` alias). Its `news_listing` component automatically discovers FNB `site_news_item` blocks; nested references may remain for editing but are not required to display a story. Preserve story migration from legacy `fnb_news` nodes.
 - The FNB component bundles, `field_sc_layout` options, renderer and Twig templates are shared by `/fnb`, `/fnr` and `/darwinfm`. Keep imported block content site-scoped with `field_site_id`; do not clone the layout definitions per site.
+- `fnb_site_update_11041` imports DarwinFM home, Sponsorship and Contact content using the existing component bundles and adds the corresponding menu links. It only seeds the homepage when its sections and body are empty. Fresh installs run the same import from `site_content_install()` after creating the site shells.
+- `fnb_site_update_11042` imports First Nations Radio public pages and source media into existing shared components. It preserves populated pages and the installed FNR header logo, and only seeds the homepage if its sections and body are empty. Radio and TV/EPG controls use `fnb_site.settings` stream values; fresh installs call the same importer from `site_content_install()`.
+- `fnb_site_update_11043` replaces the imported FNR weekday image grid with a link to the dynamic FNB Watch Live guide, and removes those unused theme assets. It uses the `site_content.watch_live_id` state key rather than a hard-coded node ID.
+- `fnb_site_update_11044`–`11047` copy and repair the FNB Watch Live television/EPG component and place it last on the FNR home page with FNR site scope. They are also invoked during fresh installs.
+- `fnb_site_update_11048` restores the FNB shared header only if its entity was deleted, using the theme logo and structured navigation; it updates the FNB state mapping without replacing FNR or DarwinFM headers.
+- `fnb_site_update_11049` points the FNR First Nations Radio header link to `/fnr/first-nations-radio` and refreshes the unchanged imported page from the public source using existing components. It skips the content replacement if the imported component list has editorial changes.
+- `fnb_site_update_11050` converts the FNR broadcaster profile to the shared photo-and-text component with the image on the left. `site_content_update_8051` adds site scoping to photo components.
+- The `field_site_id` labels and FNR/Darwin FM chrome titles come from `fnb_site.settings:sites`; keep that config as the source for display names.
 - Update `8048` transfers legacy News revision content into `site_news_item`, removes `field_photo_zoom` after mapping it to `field_photo_action`, and replaces retired layout choices with `default`. If a legacy News node has translations that cannot be transferred safely, the old bundle is retained and logged rather than deleted.
 - Keep cache metadata: add tags, contexts and access dependencies for anything new you load.
 - Resolve entities through `DraftPreview::resolve()` so drafts and languages work.

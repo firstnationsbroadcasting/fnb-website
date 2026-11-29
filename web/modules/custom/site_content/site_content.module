@@ -225,7 +225,7 @@ function site_content_theme($existing, $type, $theme, $path): array {
     'site_footer_details' => ['variables' => ['email' => '', 'phone' => '', 'phone_uri' => '', 'address' => '', 'social' => [], 'links' => []]],
     'site_photo' => ['variables'=>['photo'=>[], 'copy'=>[], 'position'=>'left','size'=>100,'zoom'=>FALSE,'link_url'=>NULL]],
     'site_content_component' => [
-      'variables' => ['content' => [], 'after_content' => [], 'side_content' => [], 'text_position' => 'left', 'components' => [], 'layout' => 'default', 'width' => '100', 'youtube_url' => NULL, 'background_url' => NULL, 'background_transparency' => 84, 'label' => '', 'edit_url' => NULL, 'chrome' => NULL, 'copyright' => '', 'logged_in' => FALSE, 'site_id' => 'fnb'],
+      'variables' => ['content' => [], 'after_content' => [], 'side_content' => [], 'text_position' => 'left', 'components' => [], 'layout' => 'default', 'width' => '100', 'youtube_url' => NULL, 'background_url' => NULL, 'background_transparency' => 84, 'label' => '', 'edit_url' => NULL, 'chrome' => NULL, 'copyright' => '', 'logged_in' => FALSE, 'site_id' => 'fnb', 'palette' => 'current'],
       'template' => 'site-content-component',
       'path' => \Drupal::service('extension.list.module')->getPath('site_content') . '/templates',
     ],

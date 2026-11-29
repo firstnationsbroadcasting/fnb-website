@@ -22,3 +22,25 @@ The `background-*.webp` files are locally optimized copies of public section bac
 The images are self-hosted in the Drupal theme; runtime pages do not request these image files from the source domain.
 
 `fnr-logo.webp` is the First Nations Radio Eagle logo from the public header at https://www.firstnationsradio.org/ (retrieved 28 November 2026).
+
+DarwinFM assets below were retrieved from the public https://www.darwinfm.org/ homepage on 29 November 2026. Image URLs are from its Squarespace CDN or video service. The page's video sources are HLS playlists; their media segments could not be downloaded as standalone files in this environment, so the page uses local previews and links to the original hosted streams.
+
+| Local file | Source asset |
+| --- | --- |
+| `darwinfm-xstream-logo.webp` | DarwinFM homepage XStream Radio logo (`X-Stream-On-Black.png`) |
+| `darwinfm-event-car.webp` | DarwinFM homepage event image (`image-asset.jpeg`) |
+| `darwinfm-supply-nation.webp` | DarwinFM homepage Supply Nation partner mark (`supply+nation.png`) |
+| `darwinfm-video-thumb-1.webp` | Thumbnail for DarwinFM hosted video `de6b5abe-6740-49f0-8981-b918c2fc8998` |
+| `darwinfm-video-thumb-2.webp` | Thumbnail for DarwinFM hosted video `8ce1931d-197f-4bae-8f04-0a772e4ece6d` |
+
+First Nations Radio assets below were retrieved from public pages at https://www.firstnationsradio.org/ on 29 November 2026. They are locally stored for the FNR site import. The FNR header continues to use the existing `fnr-logo.webp`; the duplicate logo downloaded during this import was not used.
+
+| Local file | Source asset |
+| --- | --- |
+| `fnr-app-promo.webp` | FNR homepage mobile app promotion (`FNR App 2.png`) |
+| `fnr-tv-logo.webp` | FNR homepage First Nations TV mark (`FNTV-logo-new.png`) |
+| `fnr-tourism-tv-logo.webp` | FNR homepage Tourism TV mark (`TOUTV-logo-new1.png`) |
+| `fnr-news-promo.webp` | FNR homepage news promotion artwork (`bomb blast - FNR news.png`) |
+| `fnr-radio-profile.webp` | FNR editorial page broadcaster profile photograph |
+| `fnr-radio-tv-thumbnail.webp` | Thumbnail for FNR hosted Radio and Television Pro video; the video itself is embedded through its public YouTube video component |
+| `fnr-media-sponsorship-sales.webp` | FNR Sponsorship page Media and Sponsorship Sales mark (`image001 wo bg.png`) |

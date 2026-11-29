@@ -58,6 +58,20 @@ final class StaticExporter {
         $this->pages[$this->canonicalPath($node, $language)]=$target;
         $prefix=\Drupal::config('language.negotiation')->get('url.prefixes.'.$code) ?: '';
         $this->pages[($prefix ? '/'.$prefix : '').'/node/'.$id]=$target;
+        // Each editorial site also exposes its scoped entity routes, such as
+        // /fnb/node/9. Map those to the same exported page as the base route.
+        if ($node->hasField('field_site_id') && !$node->get('field_site_id')->isEmpty()) {
+          $site_id = $node->get('field_site_id')->value;
+          $site = (\Drupal::config('fnb_site.settings')->get('sites') ?: [])[$site_id] ?? NULL;
+          $site_path = is_array($site) ? rtrim((string) ($site['path'] ?? ''), '/') : '';
+          if ($site_path !== '') {
+            $this->pages[$site_path.'/node/'.$id]=$target;
+            $canonical_path = $this->canonicalPath($node, $language);
+            if ($canonical_path !== $site_path && !str_starts_with($canonical_path, $site_path.'/')) {
+              $this->pages[$site_path.($canonical_path === '/' ? '' : $canonical_path)]=$target;
+            }
+          }
+        }
       }
       // A partially translated site must not export links to missing language
       // pages. Map those paths back to the published default language without exporting drafts.

@@ -1,12 +1,12 @@
 {% if chrome == 'header' %}
-  <header class="site-header site-header--{{ site_id|default('fnb')|clean_class }}">
+  <header class="site-header site-header--{{ site_id|default('fnb')|clean_class }} site-palette--{{ palette|default('current')|clean_class }}">
     <button class="menu-toggle" aria-expanded="false" aria-controls="main-nav">Menu</button>
     {{ content }}
     {% if components %}<div class="site-chrome__children">{{ components }}</div>{% endif %}
     {% if edit_url %}{{ include('@site_content/site-edit-pencil.html.twig', {url: edit_url, label: 'Edit site-wide header', extra_class: 'sc-edit-sitewide sc-edit-sitewide--header'}) }}{% endif %}
   </header>
 {% elseif chrome == 'footer' %}
-  <footer class="site-footer">
+  <footer class="site-footer site-palette--{{ palette|default('current')|clean_class }}">
     {{ content }}
     {% if components %}<div class="site-chrome__children">{{ components }}</div>{% endif %}
   <div class="footer-bottom">{% if copyright %}<p class="copyright">{{ copyright }}</p>{% endif %}<nav class="footer-auth" aria-label="Account">{% if logged_in %}<a href="{{ path('user.logout') }}">Logout</a>{% else %}<a href="{{ path('user.login', {}, {'query': {'destination': path('<current>')}}) }}">Login</a>{% endif %}</nav></div>

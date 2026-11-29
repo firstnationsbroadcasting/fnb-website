@@ -70,12 +70,18 @@ fnb_site.settings:
                 type: uri
                 label: 'Audio URL'
     sites:
-      type: mapping
+      type: sequence
       label: 'Local site definitions'
-      mapping:
-        label:
-          type: label
-          label: 'Site label'
-        path:
-          type: string
-          label: 'Local path prefix'
+      sequence:
+        type: mapping
+        label: 'Local site definition'
+        mapping:
+          label:
+            type: label
+            label: 'Site label'
+          path:
+            type: string
+            label: 'Local path prefix'
+          palette:
+            type: string
+            label: 'Site color palette'

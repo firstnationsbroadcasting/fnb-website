@@ -20,9 +20,12 @@ sites:
   fnb:
     label: First Nations Broadcasting
     path: /fnb
+    palette: current
   fnr:
     label: First Nations Radio
     path: /fnr
+    palette: current
   darwinfm:
-    label: Darwin FM
+    label: DarwinFM
     path: /darwinfm
+    palette: current

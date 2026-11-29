@@ -56,8 +56,19 @@ function site_content_install(): void {
   site_content_update_8047();
   site_content_update_8048();
   site_content_update_8049();
+  site_content_update_8050();
+  site_content_update_8051();
   fnb_site_ensure_news_page();
   fnb_site_initialize_editorial_sites();
+  fnb_site_install_darwinfm_content();
+  fnb_site_install_fnr_content();
+  fnb_site_update_11044();
+  fnb_site_update_11045();
+  fnb_site_update_11046();
+  fnb_site_update_11047();
+  fnb_site_update_11048();
+  fnb_site_update_11049();
+  fnb_site_update_11050();
   \Drupal::service('entity_type.manager')->clearCachedDefinitions();
 }
 
@@ -322,6 +333,43 @@ function site_content_update_8049(): void {
     throw $exception;
   }
   unset($transaction);
+}
+
+/** Read site labels for editorial site fields from multisite configuration. */
+function site_content_update_8050(): void {
+  foreach (['node', 'block_content'] as $entity_type) {
+    $storage = FieldStorageConfig::loadByName($entity_type, 'field_site_id');
+    if (!$storage || $storage->getSetting('allowed_values_function') === 'fnb_site_site_id_allowed_values') continue;
+    $storage->setSetting('allowed_values_function', 'fnb_site_site_id_allowed_values')->save();
+  }
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+/** Scope photo components to their owning multisite site. */
+function site_content_update_8051(): void {
+  $storage = FieldStorageConfig::loadByName('block_content', 'field_site_id');
+  if (!$storage) throw new \RuntimeException('The shared block site field is missing; cannot scope photo components.');
+  if (!FieldConfig::loadByName('block_content', 'site_photo', 'field_site_id')) {
+    FieldConfig::create([
+      'field_storage' => $storage, 'bundle' => 'site_photo', 'label' => 'Site',
+      'description' => 'The site that owns this photo and text block.',
+    ])->save();
+  }
+  $field = FieldConfig::loadByName('block_content', 'site_photo', 'field_site_id');
+  $field->setDefaultValue([['value' => 'fnb']])->setDescription('The site that owns this photo and text block.')->save();
+  \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_photo')
+    ->setComponent('field_site_id', ['type' => 'options_select', 'weight' => 0])->save();
+  \Drupal::service('entity_display.repository')->getViewDisplay('block_content', 'site_photo')
+    ->removeComponent('field_site_id')->save();
+
+  foreach (\Drupal::entityTypeManager()->getStorage('block_content')->loadByProperties(['type' => 'site_photo']) as $photo) {
+    if ($photo->hasField('field_site_id') && $photo->get('field_site_id')->isEmpty()) {
+      $photo->set('field_site_id', 'fnb')->setNewRevision(TRUE);
+      $photo->setRevisionLogMessage('Assigned the existing photo block to the First Nations Broadcasting site.');
+      $photo->save();
+    }
+  }
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
 }
 
 function site_content_install_schema(): void {

@@ -165,6 +165,7 @@ final class ComponentRenderer {
 
     $cache = CacheableMetadata::createFromObject($component);
     $cache->addCacheableDependency($view_access)->addCacheableDependency($update_access);
+    $cache->addCacheableDependency(\Drupal::config('fnb_site.settings'));
     $cache->addCacheContexts(['user.permissions', 'languages:language_content', 'fnb_site']);
     if ($background_file) $cache->addCacheableDependency($background_file);
     if (DraftPreview::enabled()) $cache->setCacheMaxAge(0);
@@ -185,6 +186,7 @@ final class ComponentRenderer {
       '#edit_url' => $edit_url,
       '#chrome' => $chrome,
       '#site_id' => \Drupal::service('fnb_site.context')->currentId() ?: 'fnb',
+      '#palette' => function_exists('fnb_site_current_palette') ? fnb_site_current_palette() : 'current',
       '#copyright' => $chrome === 'footer' && $component->hasField('field_footer_copyright') ? $component->field_footer_copyright->value : '',
       '#logged_in' => \Drupal::currentUser()->isAuthenticated(),
       '#cache' => $cache->getCacheContexts() ? ['contexts' => $cache->getCacheContexts()] : [],

@@ -14,6 +14,14 @@ fnb_site.news_settings:
   requirements:
     _permission: 'administer site configuration'
 
+fnb_site.appearance_settings:
+  path: '/admin/config/system/fnb-appearance'
+  defaults:
+    _form: '\Drupal\fnb_site\Form\FnbAppearanceSettingsForm'
+    _title: 'Site appearance'
+  requirements:
+    _permission: 'administer site configuration'
+
 fnb_site.delete_expired_news:
   path: '/news/delete-expired'
   defaults:

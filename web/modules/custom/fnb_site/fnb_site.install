@@ -415,6 +415,1164 @@ function fnb_site_update_11039(): void {
   unset($transaction);
 }
 
+/** Sync current multisite labels into configuration and chrome block titles. */
+function fnb_site_update_11040(): void {
+  $config = \Drupal::configFactory()->getEditable('fnb_site.settings');
+  $sites = $config->get('sites') ?: [];
+  $defaults = [
+    'fnb' => ['label' => 'First Nations Broadcasting', 'path' => '/fnb'],
+    'fnr' => ['label' => 'First Nations Radio', 'path' => '/fnr'],
+    'darwinfm' => ['label' => 'DarwinFM', 'path' => '/darwinfm'],
+  ];
+  foreach ($defaults as $id => $default) {
+    $sites[$id] ??= $default;
+    if (empty($sites[$id]['path'])) $sites[$id]['path'] = $default['path'];
+    if (empty($sites[$id]['label'])
+      || ($id === 'fnr' && $sites[$id]['label'] === 'First Nations Broadcasting')
+      || ($id === 'darwinfm' && in_array($sites[$id]['label'], ['First Nations Broadcasting', 'Darwin FM'], TRUE))) {
+      $sites[$id]['label'] = $default['label'];
+    }
+  }
+  if ($config->get('sites') !== $sites) $config->set('sites', $sites)->save();
+
+  $header_ids = \Drupal::state()->get('site_content.header_ids', []);
+  $footer_ids = \Drupal::state()->get('site_content.footer_ids', []);
+  foreach (['fnr', 'darwinfm'] as $site_id) {
+    $label = $sites[$site_id]['label'];
+    $page_id = \Drupal::state()->get('fnb_site.site_page_ids.' . $site_id);
+    $page = $page_id ? \Drupal\node\Entity\Node::load($page_id) : NULL;
+    if ($page && $page->bundle() === 'fnb_page' && $page->hasField('field_site_id') && $page->get('field_site_id')->value === $site_id
+      && in_array($page->label(), ['First Nations Broadcasting', 'First Nations Radio', 'Darwin FM', 'DarwinFM'], TRUE) && $page->label() !== $label) {
+      $page->set('title', $label)->setNewRevision(TRUE);
+      $page->setRevisionLogMessage('Updated the starter page title from multisite configuration.');
+      $page->save();
+    }
+    foreach ([['header', $header_ids[$site_id] ?? NULL], ['footer', $footer_ids[$site_id] ?? NULL]] as [$region, $id]) {
+      $block = $id ? \Drupal\block_content\Entity\BlockContent::load($id) : NULL;
+      if (!$block || !$block->hasField('info')) continue;
+      $title = $label . ' ' . $region;
+      if ($block->get('info')->value === $title) continue;
+      $block->set('info', $title)->setNewRevision(TRUE);
+      $block->setRevisionLogMessage('Updated the site chrome label from multisite configuration.');
+      $block->save();
+    }
+  }
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+/** Import the public DarwinFM content into existing site component layouts. */
+function fnb_site_update_11041(): void {
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    fnb_site_install_darwinfm_content();
+  }
+  catch (\Throwable $error) {
+    $transaction->rollBack();
+    throw $error;
+  }
+  unset($transaction);
+}
+
+/** Import First Nations Radio public pages into the shared site components. */
+function fnb_site_update_11042(): void {
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    fnb_site_install_fnr_content();
+  }
+  catch (\Throwable $error) {
+    $transaction->rollBack();
+    throw $error;
+  }
+  unset($transaction);
+}
+
+/** Replace imported static FNR schedule images with the dynamic FNB guide. */
+function fnb_site_update_11043(): void {
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    $storage = \Drupal::entityTypeManager()->getStorage('block_content');
+    $components = $storage->loadByProperties([
+      'type' => 'site_component',
+      'info' => 'First Nations Radio — weekly programme schedule',
+      'field_site_id' => 'fnr',
+    ]);
+    $guide_markup = fnb_site_fnr_schedule_link_markup();
+    foreach ($components as $component) {
+      if (!$component->hasField('field_sc_content')) continue;
+      $markup = (string) $component->get('field_sc_content')->value;
+      // Only alter the source import's schedule image grid. This avoids
+      // replacing later editor revisions that no longer reference these files.
+      if (!str_contains($markup, 'fnr-schedule-')) continue;
+      $replacement = '<div class="channel-grid"><article class="channel-card"><h3>Current programme guide</h3>' . $guide_markup . '</article></div>';
+      $updated = preg_replace('~<div class="channel-grid">.*?</div>~s', $replacement, $markup, 1, $count);
+      if (!$count) continue;
+      $component->set('field_sc_content', ['value' => $updated, 'format' => 'fnb_editorial'])
+        ->setNewRevision(TRUE);
+      $component->setRevisionLogMessage('Replaced imported static programme schedule images with the dynamic Watch Live guide.');
+      $component->save();
+    }
+  }
+  catch (\Throwable $error) {
+    $transaction->rollBack();
+    throw $error;
+  }
+  unset($transaction);
+}
+
+/** Add the existing Watch Live player as the final component on FNR's radio page. */
+function fnb_site_update_11044(): void {
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    $state = \Drupal::state();
+    $watch_live_id = $state->get('site_content.watch_live_id');
+    $fnr_page_id = $state->get('fnb_site.page_ids.fnr.first-nations-radio');
+    $watch_live = $watch_live_id ? \Drupal\node\Entity\Node::load($watch_live_id) : NULL;
+    $fnr_page = $fnr_page_id ? \Drupal\node\Entity\Node::load($fnr_page_id) : NULL;
+    if (!$watch_live) {
+      $matches = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => 'Watch Live', 'field_site_id' => 'fnb']);
+      $watch_live = $matches ? reset($matches) : NULL;
+    }
+    if (!$fnr_page) {
+      $matches = \Drupal::entityTypeManager()->getStorage('node')->loadByProperties(['type' => 'fnb_page', 'title' => 'Our Radio', 'field_site_id' => 'fnr']);
+      $fnr_page = $matches ? reset($matches) : NULL;
+    }
+    if (!$watch_live || $watch_live->bundle() !== 'fnb_page' || !$watch_live->hasField('field_site_id') || $watch_live->get('field_site_id')->value !== 'fnb') {
+      throw new \RuntimeException('The FNB Watch Live page is missing or has the wrong site scope.');
+    }
+    if (!$fnr_page || $fnr_page->bundle() !== 'fnb_page' || !$fnr_page->hasField('field_site_id') || $fnr_page->get('field_site_id')->value !== 'fnr') {
+      throw new \RuntimeException('The FNR First Nations Radio page is missing or has the wrong site scope.');
+    }
+    $state->set('site_content.watch_live_id', (int) $watch_live->id());
+    $state->set('fnb_site.page_ids.fnr.first-nations-radio', (int) $fnr_page->id());
+
+    $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
+    $label = 'First Nations Radio — Watch Live and programme guide';
+    foreach ($fnr_page->get('field_site_sections')->referencedEntities() as $component) {
+      if ($component->bundle() === 'site_component' && $component->label() === $label) return;
+    }
+
+    // Find the television player on the Watch Live page, including if it is
+    // nested under a layout component.
+    $seen = [];
+    $find_player = function (array $components, array &$seen, int $depth) use (&$find_player): ?\Drupal\block_content\BlockContentInterface {
+      if ($depth > 15) return NULL;
+      foreach ($components as $component) {
+        if (!$component instanceof \Drupal\block_content\BlockContentInterface) continue;
+        $key = $component->id() . ':' . ($component->getRevisionId() ?? 'default');
+        if (isset($seen[$key])) continue;
+        $seen[$key] = TRUE;
+        if ($component->bundle() === 'site_component'
+          && $component->hasField('field_live_service')
+          && $component->get('field_live_service')->value === 'television'
+          && $component->hasField('field_epg_url')
+          && !$component->get('field_epg_url')->isEmpty()) {
+          return $component;
+        }
+        if ($component->hasField('field_sc_items')) {
+          $player = $find_player($component->get('field_sc_items')->referencedEntities(), $seen, $depth + 1);
+          if ($player) return $player;
+        }
+      }
+      return NULL;
+    };
+    $source = $find_player($watch_live->get('field_site_sections')->referencedEntities(), $seen, 0);
+    if (!$source || ($source->hasField('field_site_id') && !$source->get('field_site_id')->isEmpty() && $source->get('field_site_id')->value !== 'fnb')) {
+      throw new \RuntimeException('The FNB Watch Live page has no FNB-scoped television and EPG component.');
+    }
+
+    $matches = $block_storage->loadByProperties(['type' => 'site_component', 'info' => $label, 'field_site_id' => 'fnr']);
+    $component = $matches ? reset($matches) : NULL;
+    if (!$component) {
+      $component = $block_storage->create([
+        'type' => 'site_component', 'info' => $label, 'langcode' => $source->language()->getId(),
+        'status' => 1, 'moderation_state' => 'published', 'field_site_id' => 'fnr',
+      ]);
+      foreach ($source->getFieldDefinitions() as $field_name => $definition) {
+        if (!str_starts_with($field_name, 'field_') || $field_name === 'field_site_id' || !$component->hasField($field_name)) continue;
+        $component->set($field_name, $source->get($field_name)->getValue());
+      }
+      $component->set('field_site_id', 'fnr')->setNewRevision(TRUE);
+      $component->setRevisionLogMessage('Copied the configured FNB Watch Live player and EPG to First Nations Radio.');
+      $component->save();
+      if ($component->hasField('field_player_entries')) {
+        foreach ($component->get('field_player_entries') as $entry) {
+          if ($entry->target_id && ($file = \Drupal\file\Entity\File::load($entry->target_id))) {
+            \Drupal::service('file.usage')->add($file, 'file', 'block_content', $component->id());
+          }
+        }
+      }
+    }
+
+    $fnr_page->get('field_site_sections')->appendItem(['target_id' => $component->id()]);
+    $fnr_page->set('moderation_state', 'published')->setNewRevision(TRUE);
+    $fnr_page->setRevisionLogMessage('Added the shared Watch Live player and dynamic programme guide as the final FNR page component.');
+    $fnr_page->save();
+  }
+  catch (\Throwable $error) {
+    $transaction->rollBack();
+    throw $error;
+  }
+  unset($transaction);
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+/** Repair the FNR Watch Live copy's per-channel background image references. */
+function fnb_site_update_11045(): void {
+  $state = \Drupal::state();
+  $watch_live_id = $state->get('site_content.watch_live_id');
+  $fnr_page_id = $state->get('fnb_site.page_ids.fnr.first-nations-radio');
+  $watch_live = $watch_live_id ? \Drupal\node\Entity\Node::load($watch_live_id) : NULL;
+  $fnr_page = $fnr_page_id ? \Drupal\node\Entity\Node::load($fnr_page_id) : NULL;
+  if (!$watch_live || !$fnr_page) {
+    throw new \RuntimeException('The Watch Live source or FNR radio page could not be found.');
+  }
+
+  $find_player = static function ($page, string $label): ?\Drupal\block_content\BlockContentInterface {
+    foreach ($page->get('field_site_sections')->referencedEntities() as $block) {
+      if ($block->bundle() === 'site_component' && $block->label() === $label) return $block;
+    }
+    return NULL;
+  };
+  $source = $find_player($watch_live, 'Watch Live — channels and programme guide');
+  $copy = $find_player($fnr_page, 'First Nations Radio — Watch Live and programme guide');
+  if (!$source || !$copy || !$source->hasField('field_player_entries') || !$copy->hasField('field_player_entries')) {
+    throw new \RuntimeException('The Watch Live player or its FNR copy is missing player image fields.');
+  }
+
+  $source_entries = $source->get('field_player_entries')->getValue();
+  $copy_entries = $copy->get('field_player_entries')->getValue();
+  // Copy each whole item so both the channel button markup and its file
+  // reference are present, even if an earlier clone created empty entries.
+  $changed = $copy_entries !== $source_entries;
+
+  if ($changed) {
+    $transaction = \Drupal::database()->startTransaction();
+    try {
+      $copy->set('field_player_entries', $source_entries)->setNewRevision(TRUE);
+      $copy->setRevisionLogMessage('Copied the Watch Live channel buttons and background images to the FNR player.');
+      $copy->save();
+    }
+    catch (\Throwable $error) {
+      $transaction->rollBack();
+      throw $error;
+    }
+    unset($transaction);
+  }
+  foreach ($source_entries as $entry) {
+    if (!empty($entry['target_id']) && ($file = \Drupal\file\Entity\File::load($entry['target_id']))) {
+      \Drupal::service('file.usage')->add($file, 'file', 'block_content', $copy->id());
+    }
+  }
+}
+
+/** Ensure the copied Watch Live player is last on the FNR radio page. */
+function fnb_site_update_11046(): void {
+  $state = \Drupal::state();
+  $nodes = \Drupal::entityTypeManager()->getStorage('node');
+  $watch_live = $state->get('site_content.watch_live_id') ? \Drupal\node\Entity\Node::load($state->get('site_content.watch_live_id')) : NULL;
+  $fnr_page = $state->get('fnb_site.page_ids.fnr.first-nations-radio') ? \Drupal\node\Entity\Node::load($state->get('fnb_site.page_ids.fnr.first-nations-radio')) : NULL;
+  if (!$watch_live) {
+    $matches = $nodes->loadByProperties(['type' => 'fnb_page', 'title' => 'Watch Live', 'field_site_id' => 'fnb']);
+    $watch_live = $matches ? reset($matches) : NULL;
+  }
+  if (!$fnr_page) {
+    $matches = $nodes->loadByProperties(['type' => 'fnb_page', 'title' => 'Our Radio', 'field_site_id' => 'fnr']);
+    $fnr_page = $matches ? reset($matches) : NULL;
+  }
+  if (!$watch_live || !$fnr_page || !$fnr_page->hasField('field_site_sections')) {
+    throw new \RuntimeException('Could not resolve Watch Live and the FNR radio page for component ordering.');
+  }
+
+  $find_player = static function (array $components, array &$seen, int $depth) use (&$find_player): ?\Drupal\block_content\BlockContentInterface {
+    if ($depth > 15) return NULL;
+    foreach ($components as $component) {
+      if (!$component instanceof \Drupal\block_content\BlockContentInterface) continue;
+      $key = $component->id() . ':' . ($component->getRevisionId() ?? 'default');
+      if (isset($seen[$key])) continue;
+      $seen[$key] = TRUE;
+      if ($component->bundle() === 'site_component' && $component->hasField('field_live_service')
+        && $component->get('field_live_service')->value === 'television'
+        && $component->hasField('field_epg_url') && !$component->get('field_epg_url')->isEmpty()) return $component;
+      if ($component->hasField('field_sc_items')) {
+        $player = $find_player($component->get('field_sc_items')->referencedEntities(), $seen, $depth + 1);
+        if ($player) return $player;
+      }
+    }
+    return NULL;
+  };
+  $seen = [];
+  $source = $find_player($watch_live->get('field_site_sections')->referencedEntities(), $seen, 0);
+  $label = 'First Nations Radio — Watch Live and programme guide';
+  $copy = NULL;
+  foreach ($fnr_page->get('field_site_sections')->referencedEntities() as $component) {
+    if ($component->bundle() === 'site_component' && $component->label() === $label) {
+      $copy = $component;
+      break;
+    }
+  }
+  if (!$source || !$copy) throw new \RuntimeException('The FNR Watch Live copy is missing; run the component copy update first.');
+
+  // Refresh the player entries from the source so both channel background
+  // references and their matching button markup render exactly as on FNB.
+  if ($source->hasField('field_player_entries') && $copy->hasField('field_player_entries')) {
+    $entries = $source->get('field_player_entries')->getValue();
+    if ($copy->get('field_player_entries')->getValue() !== $entries) {
+      $copy->set('field_player_entries', $entries)->setNewRevision(TRUE);
+      $copy->setRevisionLogMessage('Synchronized Watch Live channel buttons and backgrounds with the FNB source.');
+      $copy->save();
+    }
+    foreach ($entries as $entry) {
+      if (!empty($entry['target_id']) && ($file = \Drupal\file\Entity\File::load($entry['target_id']))) {
+        \Drupal::service('file.usage')->add($file, 'file', 'block_content', $copy->id());
+      }
+    }
+  }
+
+  $target_id = (string) $copy->id();
+  $references = [];
+  foreach ($fnr_page->get('field_site_sections')->getValue() as $reference) {
+    if ((string) ($reference['target_id'] ?? '') !== $target_id) $references[] = $reference;
+  }
+  $references[] = ['target_id' => $copy->id()];
+  if ($fnr_page->get('field_site_sections')->getValue() !== $references) {
+    $fnr_page->set('field_site_sections', $references)->setNewRevision(TRUE);
+    $fnr_page->setRevisionLogMessage('Moved the Watch Live player to the final component on the FNR radio page.');
+    $fnr_page->save();
+  }
+}
+
+/** Move Watch Live to the final component on the FNR home page. */
+function fnb_site_update_11047(): void {
+  $state = \Drupal::state();
+  $nodes = \Drupal::entityTypeManager()->getStorage('node');
+  $home_id = $state->get('fnb_site.site_page_ids.fnr');
+  $home = $home_id ? \Drupal\node\Entity\Node::load($home_id) : NULL;
+  if (!$home || $home->bundle() !== 'fnb_page' || !$home->hasField('field_site_id') || $home->get('field_site_id')->value !== 'fnr') {
+    $matches = $nodes->loadByProperties(['type' => 'fnb_page', 'title' => 'First Nations Radio', 'field_site_id' => 'fnr']);
+    $home = $matches ? reset($matches) : NULL;
+  }
+  if (!$home || $home->bundle() !== 'fnb_page' || !$home->hasField('field_site_sections')
+    || !$home->hasField('field_site_id') || $home->get('field_site_id')->value !== 'fnr') {
+    throw new \RuntimeException('The FNR home page could not be resolved for the Watch Live component.');
+  }
+  $state->set('fnb_site.site_page_ids.fnr', (int) $home->id());
+
+  $watch_live_id = $state->get('site_content.watch_live_id');
+  $watch_live = $watch_live_id ? \Drupal\node\Entity\Node::load($watch_live_id) : NULL;
+  if (!$watch_live) {
+    $matches = $nodes->loadByProperties(['type' => 'fnb_page', 'title' => 'Watch Live', 'field_site_id' => 'fnb']);
+    $watch_live = $matches ? reset($matches) : NULL;
+  }
+  if (!$watch_live || $watch_live->get('field_site_id')->value !== 'fnb') {
+    throw new \RuntimeException('The FNB Watch Live page could not be resolved.');
+  }
+
+  $seen = [];
+  $find_player = static function (array $components, array &$seen, int $depth) use (&$find_player): ?\Drupal\block_content\BlockContentInterface {
+    if ($depth > 15) return NULL;
+    foreach ($components as $component) {
+      if (!$component instanceof \Drupal\block_content\BlockContentInterface) continue;
+      $key = $component->id() . ':' . ($component->getRevisionId() ?? 'default');
+      if (isset($seen[$key])) continue;
+      $seen[$key] = TRUE;
+      if ($component->bundle() === 'site_component' && $component->hasField('field_live_service')
+        && $component->get('field_live_service')->value === 'television'
+        && $component->hasField('field_epg_url') && !$component->get('field_epg_url')->isEmpty()) return $component;
+      if ($component->hasField('field_sc_items')) {
+        $player = $find_player($component->get('field_sc_items')->referencedEntities(), $seen, $depth + 1);
+        if ($player) return $player;
+      }
+    }
+    return NULL;
+  };
+  $source = $find_player($watch_live->get('field_site_sections')->referencedEntities(), $seen, 0);
+  $label = 'First Nations Radio — Watch Live and programme guide';
+  $copy = NULL;
+  foreach ($nodes->loadByProperties(['type' => 'fnb_page', 'field_site_id' => 'fnr']) as $page) {
+    if (!$page->hasField('field_site_sections')) continue;
+    foreach ($page->get('field_site_sections')->referencedEntities() as $component) {
+      if ($component->bundle() === 'site_component' && $component->label() === $label) {
+        $copy = $component;
+        if ((string) $page->id() !== (string) $home->id()) {
+          $refs = array_values(array_filter($page->get('field_site_sections')->getValue(), static fn($item) => (string) ($item['target_id'] ?? '') !== (string) $component->id()));
+          $page->set('field_site_sections', $refs)->set('moderation_state', 'published')->setNewRevision(TRUE);
+          $page->setRevisionLogMessage('Moved the Watch Live component to the FNR home page.');
+          $page->save();
+        }
+      }
+    }
+  }
+  if (!$source || !$copy) throw new \RuntimeException('The FNR Watch Live copy or FNB source component is missing.');
+
+  // Keep the copied controls and their player backgrounds identical to FNB.
+  if ($source->hasField('field_player_entries') && $copy->hasField('field_player_entries')
+    && $copy->get('field_player_entries')->getValue() !== $source->get('field_player_entries')->getValue()) {
+    $copy->set('field_player_entries', $source->get('field_player_entries')->getValue())
+      ->set('field_site_id', 'fnr')->set('status', 1)->set('moderation_state', 'published')->setNewRevision(TRUE);
+    $copy->setRevisionLogMessage('Synchronized Watch Live buttons and background images with the FNB source.');
+    $copy->save();
+  }
+  foreach ($copy->get('field_player_entries') as $entry) {
+    if ($entry->target_id && ($file = \Drupal\file\Entity\File::load($entry->target_id))) {
+      \Drupal::service('file.usage')->add($file, 'file', 'block_content', $copy->id());
+    }
+  }
+
+  $refs = array_values(array_filter($home->get('field_site_sections')->getValue(), static fn($item) => (string) ($item['target_id'] ?? '') !== (string) $copy->id()));
+  $refs[] = ['target_id' => $copy->id()];
+  $home->set('field_site_sections', $refs)->set('moderation_state', 'published')->set('status', 1)->setNewRevision(TRUE);
+  $home->setRevisionLogMessage('Placed Watch Live with channel backgrounds and programme guide last on the FNR home page.');
+  $home->save();
+}
+
+/** Restore the FNB shared header if its block was deleted. */
+function fnb_site_update_11048(): void {
+  $state = \Drupal::state();
+  $storage = \Drupal::entityTypeManager()->getStorage('block_content');
+  $header_ids = $state->get('site_content.header_ids', []);
+  $header_id = $header_ids['fnb'] ?? $state->get('site_content.header_id');
+  $header = $header_id ? $storage->load($header_id) : NULL;
+  if ($header && $header->bundle() === 'site_component' && $header->hasField('field_header_menu')) {
+    $header_ids['fnb'] = (int) $header->id();
+    $state->set('site_content.header_ids', $header_ids);
+    $state->set('site_content.header_id', (int) $header->id());
+    return;
+  }
+
+  $matches = $storage->loadByProperties(['type' => 'site_component', 'info' => 'Site-wide header', 'field_site_id' => 'fnb']);
+  $header = $matches ? reset($matches) : NULL;
+  if (!$header) {
+    $source_path = DRUPAL_ROOT . '/themes/custom/fnb/assets/source/brand-dark.webp';
+    if (!is_file($source_path)) throw new \RuntimeException('Cannot restore the FNB header because the brand logo source image is missing.');
+    $directory = 'public://site-components';
+    \Drupal::service('file_system')->prepareDirectory($directory, \Drupal\Core\File\FileSystemInterface::CREATE_DIRECTORY | \Drupal\Core\File\FileSystemInterface::MODIFY_PERMISSIONS);
+    $file_storage = \Drupal::entityTypeManager()->getStorage('file');
+    $files = $file_storage->loadByProperties(['uri' => $directory . '/brand-dark.webp']);
+    $logo = $files ? reset($files) : NULL;
+    if (!$logo) {
+      $logo = \Drupal::service('file.repository')->writeData(
+        file_get_contents($source_path),
+        $directory . '/brand-dark.webp',
+        \Drupal\Core\File\FileExists::Replace,
+      );
+      $logo->setPermanent();
+      $logo->save();
+    }
+
+    $menu = [];
+    foreach ([
+      ['Watch Live', $state->get('site_content.watch_live_id')],
+      ['Showreel', $state->get('site_content.showreel_id')],
+    ] as [$title, $node_id]) {
+      if ($node_id && \Drupal\node\Entity\Node::load($node_id)) {
+        $menu[] = ['title' => $title, 'uri' => 'entity:node/' . (int) $node_id];
+      }
+    }
+    foreach ([
+      'Broadcasting' => '/first-nations-broadcasting',
+      'Production' => '/production',
+      'Radio' => '/radio',
+      'Television' => '/television',
+      'News' => '/news',
+      'About' => '/about',
+      'Sponsorship' => '/sponsorship',
+      'Contact' => '/contact',
+    ] as $title => $path) {
+      $menu[] = ['title' => $title, 'uri' => 'internal:' . $path];
+    }
+
+    $header = $storage->create([
+      'type' => 'site_component',
+      'info' => 'Site-wide header',
+      'langcode' => 'en',
+      'status' => 1,
+      'moderation_state' => 'published',
+      'field_site_id' => 'fnb',
+      'field_sc_layout' => 'container',
+      'field_sc_width' => '100',
+      'field_sc_content' => ['value' => '', 'format' => 'fnb_editorial'],
+      'field_header_logo' => ['target_id' => $logo->id(), 'alt' => 'First Nations Broadcasting'],
+      'field_header_url' => ['uri' => 'internal:/first-nations-broadcasting'],
+      'field_header_menu' => $menu,
+    ]);
+    $header->setRevisionLogMessage('Restored the deleted First Nations Broadcasting site header.');
+    $header->save();
+    \Drupal::service('file.usage')->add($logo, 'file', 'block_content', $header->id());
+  }
+
+  $header_ids['fnb'] = (int) $header->id();
+  $state->set('site_content.header_ids', $header_ids);
+  $state->set('site_content.header_id', (int) $header->id());
+}
+
+/** Rebuild the FNR First Nations Radio page from its current public source. */
+function fnb_site_update_11049(): void {
+  $state = \Drupal::state();
+  $node_storage = \Drupal::entityTypeManager()->getStorage('node');
+  $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
+  $page_id = $state->get('fnb_site.page_ids.fnr.first-nations-radio');
+  $page = $page_id ? $node_storage->load($page_id) : NULL;
+  if (!$page) {
+    $matches = $node_storage->loadByProperties(['type' => 'fnb_page', 'field_site_id' => 'fnr', 'title' => 'Our Radio']);
+    $page = $matches ? reset($matches) : NULL;
+  }
+  if (!$page || $page->bundle() !== 'fnb_page' || !$page->hasField('field_site_id') || $page->get('field_site_id')->value !== 'fnr') {
+    throw new \RuntimeException('The First Nations Radio page could not be resolved for the source refresh.');
+  }
+
+  $alias_storage = \Drupal::entityTypeManager()->getStorage('path_alias');
+  $aliases = $alias_storage->loadByProperties(['alias' => '/fnr/first-nations-radio', 'langcode' => 'en']);
+  $alias = $aliases ? reset($aliases) : NULL;
+  if ($alias) {
+    if ($alias->getPath() !== '/node/' . $page->id()) $alias->setPath('/node/' . $page->id())->save();
+  }
+  else {
+    \Drupal\path_alias\Entity\PathAlias::create([
+      'path' => '/node/' . $page->id(), 'alias' => '/fnr/first-nations-radio', 'langcode' => 'en',
+    ])->save();
+  }
+
+  // Point the structured FNR header directly at this page so the link cannot
+  // resolve to a similarly named page on another site.
+  $header_id = ($state->get('site_content.header_ids', [])['fnr'] ?? NULL);
+  $header = $header_id ? $block_storage->load($header_id) : NULL;
+  if ($header && $header->hasField('field_header_menu')) {
+    $items = $header->get('field_header_menu')->getValue();
+    $found = FALSE;
+    foreach ($items as &$item) {
+      if (strcasecmp(trim((string) ($item['title'] ?? '')), 'First Nations Radio') === 0) {
+        $item['uri'] = 'internal:/fnr/first-nations-radio';
+        $found = TRUE;
+      }
+    }
+    unset($item);
+    if (!$found) $items[] = ['title' => 'First Nations Radio', 'uri' => 'internal:/fnr/first-nations-radio'];
+    if ($items !== $header->get('field_header_menu')->getValue()) {
+      $header->set('field_header_menu', $items)->setNewRevision(TRUE);
+      $header->setRevisionLogMessage('Corrected the FNR First Nations Radio navigation destination.');
+      $header->save();
+    }
+  }
+
+  if ($state->get('fnb_site.fnr_radio_source_page_imported')) return;
+
+  // Replace only the original untouched import. Leave editor-curated pages
+  // intact if their component list no longer matches the known seed layout.
+  $expected_labels = [
+    'First Nations Radio — public editorial',
+    'First Nations Radio — services',
+    'First Nations Radio — weekly programme schedule',
+    'First Nations Radio — video feature',
+  ];
+  $current = $page->get('field_site_sections')->referencedEntities();
+  $current_labels = array_map(static fn($component) => $component->label(), $current);
+  sort($expected_labels);
+  sort($current_labels);
+  if ($current_labels !== $expected_labels) {
+    \Drupal::logger('fnb_site')->warning('Skipped the First Nations Radio source-page refresh because its existing component list has editorial changes. The header destination was corrected.');
+    return;
+  }
+  $known_seed = FALSE;
+  foreach ($current as $component) {
+    if ($component->label() === 'First Nations Radio — public editorial'
+      && str_contains((string) $component->get('field_sc_content')->value, 'Voice of a Nation')) $known_seed = TRUE;
+  }
+  if (!$known_seed) {
+    \Drupal::logger('fnb_site')->warning('Skipped the First Nations Radio source-page refresh because the original imported text has been edited. The header destination was corrected.');
+    return;
+  }
+
+
+  $create_component = static function (string $label, string $markup, string $layout = 'default', array $children = []) use ($block_storage) {
+    $component = $block_storage->create([
+      'type' => 'site_component', 'info' => $label, 'langcode' => 'en',
+      'status' => 1, 'moderation_state' => 'published', 'field_site_id' => 'fnr',
+      'field_sc_layout' => $layout, 'field_sc_width' => '100',
+      'field_sc_content' => ['value' => $markup, 'format' => 'fnb_editorial'],
+      'field_sc_items' => array_map(static fn($id) => ['target_id' => $id], $children),
+    ]);
+    $component->save();
+    return $component;
+  };
+
+  // Reuse the installed FNR radio player, preserving its configured stream.
+  $radio_player = NULL;
+  $home_id = $state->get('fnb_site.site_page_ids.fnr');
+  $home = $home_id ? $node_storage->load($home_id) : NULL;
+  foreach ($home?->get('field_site_sections')->referencedEntities() ?? [] as $component) {
+    if ($component->bundle() === 'site_component' && $component->hasField('field_live_service')
+      && $component->get('field_live_service')->value === 'radio') {
+      $radio_player = $component;
+      break;
+    }
+  }
+  if (!$radio_player) {
+    foreach ($block_storage->loadByProperties(['type' => 'site_component', 'field_site_id' => 'fnr']) as $component) {
+      if ($component->hasField('field_live_service') && $component->get('field_live_service')->value === 'radio') {
+        $radio_player = $component;
+        break;
+      }
+    }
+  }
+  if (!$radio_player) {
+    \Drupal::logger('fnb_site')->warning('Skipped the First Nations Radio page refresh because the configured FNR radio player was not found. The header destination was corrected.');
+    return;
+  }
+
+  $refs = [];
+  $refs[] = $create_component('First Nations Radio — live-page introduction', '<section class="feature-section fnr-radio-intro"><p class="eyebrow">Australia’s leading Indigenous radio station</p><h2>First Nations Radio</h2><p class="lead">Providing a voice for Larrakia and all Aboriginal and Torres Strait Islander peoples.</p></section>')->id();
+  $refs[] = $radio_player->id();
+  $refs[] = $create_component('First Nations Radio — app and news', '<section class="feature-section"><div class="section-heading"><h2>Download the First Nations Radio app here</h2><p><a class="button" href="https://play.google.com/store/apps/details?id=au.radio.firstnationsradio">Play Store</a> <a class="button" href="https://apps.apple.com/au/app/first-nations-radio/id1586337850">Apple App Store</a></p></div><h2>Latest News</h2><p>Latest news now available on Spotify.</p><p><a href="https://www.firstnationsradio.org/national-news">Click here for national news</a> · <a href="https://open.spotify.com/show/7DBRlEGLpcdUnF5aNJYxX7">Listen on Spotify</a></p><p><a href="https://www.facebook.com/Radio-Larrakia-529810663773016/">Follow First Nations Radio on Facebook</a> · <a href="https://www.youtube.com/channel/UCBIEEoylx5aMOq_6cbFMZ7g/featured">YouTube</a></p><img loading="lazy" src="/themes/custom/fnb/assets/source/fnr-app-promo.webp" alt="First Nations Radio app"></section>')->id();
+  $refs[] = $create_component('First Nations Radio — broadcaster profile', '<section class="profile-feature"><img loading="lazy" src="/themes/custom/fnb/assets/source/fnr-radio-profile.webp" alt="First Nations Radio broadcaster profile"><div><h2>Broadcaster Profile — Michael</h2><blockquote>“I really enjoy working at First Nations Radio as they have given me training and an understanding how important community radio is. I never thought that there’s so much going on in an Aboriginal Community Radio Station just for the communities.”</blockquote><p>— Michael, Broadcaster</p></div></section>')->id();
+  $refs[] = $create_component('First Nations Radio — online safety', '<section class="feature-section"><h2>Listen now: How you can stay safe online</h2><p>Act Now, Stay Secure — community safety audio series.</p></section>')->id();
+
+  $video = $block_storage->create([
+    'type' => 'site_youtube', 'info' => 'Don’t drink and drive — community service announcement', 'langcode' => 'en',
+    'status' => 1, 'moderation_state' => 'published', 'field_site_id' => 'fnr',
+    'field_yt_url' => ['uri' => 'https://www.youtube.com/watch?v=uoM_63QE8pE'],
+    'field_yt_text_position' => 'left',
+    'field_yt_side_text' => ['value' => '<p>First Nations Radio shares community messages that help keep people safe.</p>', 'format' => 'fnb_editorial'],
+  ]);
+  $video->save();
+  $refs[] = $create_component('First Nations Radio — safety video', '<section class="feature-section"><h2>Community safety announcement</h2></section>', 'container', [$video->id()])->id();
+
+  $services = [];
+  foreach ([
+    ['Music', 'Playing leading Indigenous music around the clock and reaching at least 26 local Aboriginal communities, including outer Darwin and the Tiwi Islands. If you would like your music played, please get in touch.'],
+    ['Translation services', 'We can translate over 40 Aboriginal and Torres Strait Islander languages and creole dialects. Please get in touch for enquiries.'],
+    ['Production', 'We have state-of-the-art facilities for producing music and making public service announcements.'],
+    ['Interviews', 'We regularly interview leading musicians, leaders and sports people, Indigenous and non-Indigenous. Tune in for perspectives from Darwin, the Northern Territory and beyond.'],
+    ['News', 'Tune in for the latest news from Darwin, the Northern Territory and Australia. First Nations news is produced and circulated to 90 Indigenous radio stations across Australia.'],
+    ['Community engagement', 'We meet with traditional owners and custodians around Australia, producing and broadcasting First Nations languages.'],
+    ['Hourly weather updates', 'Hourly weather updates from around Australia, with Aboriginal and Torres Strait Islander names for all capital cities.'],
+  ] as [$title, $description]) {
+    $services[] = $create_component('First Nations Radio — service: ' . $title, '<article class="channel-card"><h3>' . $title . '</h3><p>' . $description . '</p></article>', 'service_card')->id();
+  }
+  $refs[] = $create_component('First Nations Radio — services', '<section class="feature-section"><div class="section-heading"><h2>Our Services</h2></div></section>', 'service_grid', $services)->id();
+  $refs[] = $create_component('First Nations Radio — television and programme guide', '<section class="feature-section"><h2>Watch First Nations TV and Tourism TV</h2><p>Watch live channels and see the current programme guide.</p>' . fnb_site_fnr_schedule_link_markup() . '</section>')->id();
+  $refs[] = $create_component('First Nations Radio — learn more', '<section class="feature-section"><p class="lead">Providing a voice for Larrakia and all Aboriginal and Torres Strait Islander peoples.</p><p><a href="https://www.firstnationsradio.org/about">Learn more about First Nations Radio</a></p></section>')->id();
+
+  $page->set('title', 'First Nations Radio')
+    ->set('field_site_sections', array_map(static fn($id) => ['target_id' => $id], $refs))
+    ->set('moderation_state', 'published')->set('status', 1)->setNewRevision(TRUE);
+  $page->setRevisionLogMessage('Rebuilt the FNR First Nations Radio page from the current public source.');
+  $page->save();
+  $state->set('fnb_site.page_ids.fnr.first-nations-radio', (int) $page->id());
+  $state->set('fnb_site.fnr_radio_source_page_imported', TRUE);
+}
+
+/** Use the photo-and-text block for the FNR broadcaster profile. */
+function fnb_site_update_11050(): void {
+  $state = \Drupal::state();
+  $node_storage = \Drupal::entityTypeManager()->getStorage('node');
+  $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
+  $page_id = $state->get('fnb_site.page_ids.fnr.first-nations-radio');
+  $page = $page_id ? $node_storage->load($page_id) : NULL;
+  if (!$page) {
+    $matches = $node_storage->loadByProperties(['type' => 'fnb_page', 'field_site_id' => 'fnr', 'title' => 'First Nations Radio']);
+    $page = $matches ? reset($matches) : NULL;
+  }
+  if (!$page || $page->bundle() !== 'fnb_page' || !$page->hasField('field_site_id') || $page->get('field_site_id')->value !== 'fnr') {
+    throw new \RuntimeException('The FNR First Nations Radio page could not be resolved for the broadcaster profile update.');
+  }
+
+  $profile_label = 'First Nations Radio — broadcaster profile';
+  $profile_delta = NULL;
+  $profile = NULL;
+  foreach ($page->get('field_site_sections')->referencedEntities() as $delta => $component) {
+    if ($component->label() === $profile_label && in_array($component->bundle(), ['site_component', 'site_photo'], TRUE)) {
+      $profile_delta = $delta;
+      $profile = $component;
+      break;
+    }
+  }
+  if (!$profile) return;
+
+  // Guarantee site scoping even if the site_content schema update has not yet
+  // run in this update batch (fnb_site sorts before site_content).
+  $site_storage = \Drupal\field\Entity\FieldStorageConfig::loadByName('block_content', 'field_site_id');
+  if ($site_storage && !\Drupal\field\Entity\FieldConfig::loadByName('block_content', 'site_photo', 'field_site_id')) {
+    \Drupal\field\Entity\FieldConfig::create([
+      'field_storage' => $site_storage, 'bundle' => 'site_photo', 'label' => 'Site',
+      'default_value' => [['value' => 'fnb']],
+      'description' => 'The site that owns this photo and text block.',
+    ])->save();
+  }
+  if ($profile->bundle() === 'site_photo') {
+    if ($profile->field_photo_position->value !== 'left' || !$profile->hasField('field_site_id') || $profile->get('field_site_id')->value !== 'fnr') {
+      $profile->set('field_photo_position', 'left');
+      if ($profile->hasField('field_site_id')) $profile->set('field_site_id', 'fnr');
+      $profile->setNewRevision(TRUE);
+      $profile->setRevisionLogMessage('Set the broadcaster profile photo beside its text and scoped it to FNR.');
+      $profile->save();
+    }
+    return;
+  }
+
+  $markup = (string) $profile->get('field_sc_content')->value;
+  if (!str_contains($markup, 'fnr-radio-profile.webp') || !str_contains($markup, 'I really enjoy working at First Nations Radio')) {
+    \Drupal::logger('fnb_site')->warning('Skipped converting the broadcaster profile because its imported image or text has editorial changes.');
+    return;
+  }
+  $copy = preg_replace('~^\s*<section[^>]*>\s*<img[^>]*fnr-radio-profile\.webp[^>]*>\s*<div>(.*?)</div>\s*</section>\s*$~s', '$1', $markup, 1, $count);
+  if (!$count || !is_string($copy)) {
+    \Drupal::logger('fnb_site')->warning('Skipped converting the broadcaster profile because its original image-and-text markup could not be read safely.');
+    return;
+  }
+
+  $source_path = DRUPAL_ROOT . '/themes/custom/fnb/assets/source/fnr-radio-profile.webp';
+  if (!is_file($source_path)) throw new \RuntimeException('The FNR broadcaster profile image source is missing.');
+  $directory = 'public://site-components';
+  \Drupal::service('file_system')->prepareDirectory($directory, \Drupal\Core\File\FileSystemInterface::CREATE_DIRECTORY | \Drupal\Core\File\FileSystemInterface::MODIFY_PERMISSIONS);
+  $file_storage = \Drupal::entityTypeManager()->getStorage('file');
+  $files = $file_storage->loadByProperties(['uri' => $directory . '/fnr-radio-profile.webp']);
+  $file = $files ? reset($files) : NULL;
+  if (!$file) {
+    $file = \Drupal::service('file.repository')->writeData(
+      file_get_contents($source_path), $directory . '/fnr-radio-profile.webp', \Drupal\Core\File\FileExists::Replace,
+    );
+    $file->setPermanent();
+    $file->save();
+  }
+
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    $photo_values = [
+      'type' => 'site_photo', 'info' => $profile_label, 'langcode' => $profile->language()->getId(),
+      'status' => 1, 'moderation_state' => 'published',
+      'field_photo_image' => ['target_id' => $file->id(), 'alt' => 'First Nations Radio broadcaster Michael'],
+      'field_photo_position' => 'left', 'field_sc_content' => ['value' => $copy, 'format' => 'fnb_editorial'],
+      'field_sc_width' => '100', 'field_photo_action' => 'none',
+    ];
+    if (\Drupal\field\Entity\FieldConfig::loadByName('block_content', 'site_photo', 'field_site_id')) {
+      $photo_values['field_site_id'] = 'fnr';
+    }
+    $photo = $block_storage->create($photo_values);
+    $photo->setRevisionLogMessage('Converted the FNR broadcaster profile to the photo-and-text component.');
+    $photo->save();
+    \Drupal::service('file.usage')->add($file, 'file', 'block_content', $photo->id());
+
+    $sections = $page->get('field_site_sections')->getValue();
+    $sections[$profile_delta]['target_id'] = $photo->id();
+    $page->set('field_site_sections', $sections)->set('moderation_state', 'published')->setNewRevision(TRUE);
+    $page->setRevisionLogMessage('Changed the broadcaster profile to an image-beside-text block.');
+    $page->save();
+  }
+  catch (\Throwable $error) {
+    $transaction->rollBack();
+    throw $error;
+  }
+  unset($transaction);
+}
+
+/** Return the scoped link to the existing dynamic Watch Live page. */
+function fnb_site_fnr_schedule_link_markup(): string {
+  $page_id = \Drupal::state()->get('site_content.watch_live_id');
+  $href = $page_id ? '/fnb/node/' . (int) $page_id : '/fnb/watch-live';
+  return '<p>The current First Nations TV and Tourism TV schedule is generated dynamically.</p><p><a class="button" href="' . $href . '">View the live programme guide</a></p>';
+}
+
+/** Seed FNR pages and media without replacing existing editorial content. */
+function fnb_site_install_fnr_content(): void {
+  $state = \Drupal::state();
+  if ($state->get('fnb_site.fnr_content_imported')) return;
+
+  $entities = \Drupal::entityTypeManager();
+  $nodes = $entities->getStorage('node');
+  $blocks = $entities->getStorage('block_content');
+  $site_id = 'fnr';
+  $home_id = $state->get('fnb_site.site_page_ids.fnr');
+  $home = $home_id ? $nodes->load($home_id) : NULL;
+  if (!$home || $home->bundle() !== 'fnb_page' || !$home->hasField('field_site_id') || $home->get('field_site_id')->value !== $site_id) {
+    throw new \RuntimeException('First Nations Radio home page is missing or has the wrong site scope.');
+  }
+
+  $create_component = static function (string $label, string $markup = '', string $layout = 'default', array $children = [], array $extra = []) use ($blocks, $site_id) {
+    $values = [
+      'type' => 'site_component', 'info' => $label, 'langcode' => 'en',
+      'status' => 1, 'moderation_state' => 'published', 'field_site_id' => $site_id,
+      'field_sc_layout' => $layout, 'field_sc_width' => '100',
+      'field_sc_content' => ['value' => $markup, 'format' => 'fnb_editorial'],
+      'field_sc_items' => array_map(static fn($id) => ['target_id' => $id], $children),
+    ] + $extra;
+    $component = $blocks->create($values);
+    $component->save();
+    return $component;
+  };
+
+  $create_player = static function (string $label, string $service) use ($create_component): \Drupal\block_content\BlockContentInterface {
+    $is_tv = $service === 'television';
+    $scripts = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@larrakia/player@1/css/messagebox.css">';
+    foreach (['hls.js@1', '@larrakia/player@1/js/fnb-common.js', '@larrakia/player@1/js/player-' . ($is_tv ? 'tv' : 'radio') . '.js', '@larrakia/player@1/js/messagebox.js'] as $script) {
+      $scripts .= "\n" . '<script src="https://cdn.jsdelivr.net/npm/' . $script . '"></script>';
+    }
+    $wanted = $is_tv ? ['ch4', 'ch42'] : ['studio1'];
+    $stations = array_column(fnb_site_stream_variables($service)['stations'], NULL, 'id');
+    $entries = [];
+    foreach ($wanted as $id) {
+      if (!isset($stations[$id])) continue;
+      $station = $stations[$id];
+      $label_text = \Drupal\Component\Utility\Html::escape($station['label']);
+      $button = $is_tv
+        ? sprintf('<button id="%1$s" class="button" type="button" data-url="[stream:%1$s]" data-container-width="%3$d" data-button-color="#cc3333" data-force-fnb-styles="true" onclick="playVideo(&apos;%1$s&apos;)">Watch %2$s live</button>', $id, $label_text, $station['container_width'] ?? 80)
+        : sprintf('<button id="%1$s" class="button" type="button" data-url="[stream:%1$s]" data-button-color="#cc3333" data-force-fnb-styles="true" onclick="runStream(&apos;%1$s&apos;)">Listen to %2$s live</button>', $id, $label_text);
+      $entries[] = ['html' => $button];
+    }
+    $extra = [
+      'field_live_service' => $service,
+      'field_radio_heading' => $is_tv ? 'Watch First Nations TV and Tourism TV' : 'Listen live',
+      'field_radio_group_label' => $is_tv ? 'Live television channels' : 'First Nations Radio',
+      'field_radio_common_js' => $scripts,
+      'field_player_entries' => $entries,
+    ];
+    if ($is_tv) {
+      $extra['field_live_advisory'] = 'Aboriginal and Torres Strait Islander viewers are advised that these programs may contain images, voices and names of deceased persons.';
+      $extra['field_epg_title'] = 'First Nations TV Program';
+      $extra['field_epg_url'] = '/quickroll4/schedfeed1.cgi';
+    }
+    return $create_component('First Nations Radio — ' . $label, '<section class="feature-section"><div class="section-heading"><p class="eyebrow">' . ($is_tv ? 'Live television' : 'Community radio') . '</p><h2>' . ($is_tv ? 'Watch live' : 'Listen live') . '</h2></div></section>', 'radio_player', [], $extra);
+  };
+
+  $youtube = static function (string $title, string $video_id, string $side_text) use ($blocks, $site_id) {
+    $video = $blocks->create([
+      'type' => 'site_youtube', 'info' => $title, 'langcode' => 'en',
+      'status' => 1, 'moderation_state' => 'published', 'field_site_id' => $site_id,
+      'field_yt_url' => ['uri' => 'https://www.youtube.com/watch?v=' . $video_id],
+      'field_yt_text_position' => 'left',
+      'field_yt_side_text' => ['value' => $side_text, 'format' => 'fnb_editorial'],
+    ]);
+    $video->save();
+    return $video;
+  };
+
+  $create_page = static function (string $slug, string $title, array $component_ids, string $alias = '') use ($nodes, $state, $site_id) {
+    $page_id = $slug === 'home' ? $state->get('fnb_site.site_page_ids.fnr') : $state->get('fnb_site.page_ids.fnr.' . $slug);
+    $page = $page_id ? $nodes->load($page_id) : NULL;
+    if (!$page && $slug !== 'home') {
+      $matches = $nodes->loadByProperties(['type' => 'fnb_page', 'field_site_id' => $site_id, 'title' => $title]);
+      foreach ($matches as $match) {
+        if ((int) $match->id() !== (int) $state->get('fnb_site.site_page_ids.fnr')) { $page = $match; break; }
+      }
+    }
+    if (!$page) {
+      $page = $nodes->create([
+        'type' => 'fnb_page', 'title' => $title, 'status' => 1,
+        'moderation_state' => 'published', 'field_site_id' => $site_id,
+        'body' => ['value' => '', 'format' => 'fnb_editorial'],
+      ]);
+    }
+    if ($page->bundle() !== 'fnb_page' || !$page->hasField('field_site_id') || $page->get('field_site_id')->value !== $site_id) {
+      throw new \RuntimeException('An FNR page ID points to content outside the FNR site.');
+    }
+    // Only attach imported blocks to a newly created or still-empty page.
+    if ($page->get('field_site_sections')->isEmpty() && trim((string) $page->get('body')->value) === '') {
+      $page->set('field_site_sections', array_map(static fn($id) => ['target_id' => $id], $component_ids));
+      $page->set('moderation_state', 'published')->setNewRevision(TRUE);
+      $page->setRevisionLogMessage('Imported public First Nations Radio content into shared site components.');
+      $page->save();
+    }
+    if ($slug === 'home') $state->set('fnb_site.site_page_ids.fnr', (int) $page->id());
+    else $state->set('fnb_site.page_ids.fnr.' . $slug, (int) $page->id());
+    if ($alias !== '') {
+      $alias_path = '/fnr/' . $alias;
+      $alias_storage = \Drupal::entityTypeManager()->getStorage('path_alias');
+      $existing = $alias_storage->loadByProperties(['path' => '/node/' . $page->id(), 'alias' => $alias_path, 'langcode' => 'en']);
+      if (!$existing && !$alias_storage->loadByProperties(['alias' => $alias_path, 'langcode' => 'en'])) {
+        \Drupal\path_alias\Entity\PathAlias::create(['path' => '/node/' . $page->id(), 'alias' => $alias_path, 'langcode' => 'en'])->save();
+      }
+    }
+    return $page;
+  };
+
+  $page_needs_import = static function (string $slug, string $title) use ($nodes, $state, $site_id): bool {
+    $page_id = $slug === 'home' ? $state->get('fnb_site.site_page_ids.fnr') : $state->get('fnb_site.page_ids.fnr.' . $slug);
+    $page = $page_id ? $nodes->load($page_id) : NULL;
+    if (!$page && $slug !== 'home') {
+      $matches = $nodes->loadByProperties(['type' => 'fnb_page', 'field_site_id' => $site_id, 'title' => $title]);
+      foreach ($matches as $match) {
+        if ((int) $match->id() !== (int) $state->get('fnb_site.site_page_ids.fnr')) { $page = $match; break; }
+      }
+    }
+    if (!$page) return TRUE;
+    return $page->bundle() === 'fnb_page' && $page->hasField('field_site_id') && $page->get('field_site_id')->value === $site_id
+      && $page->get('field_site_sections')->isEmpty() && trim((string) $page->get('body')->value) === '';
+  };
+
+  // The source's FNR homepage uses these existing shared player layouts and
+  // the existing FNB stream and EPG configuration.
+  if ($home->get('field_site_sections')->isEmpty() && trim((string) $home->get('body')->value) === '') {
+    $home_parts = [];
+    $home_parts[] = $create_component('Home — Welcome and app', '<section class="feature-section"><div class="section-heading"><p class="eyebrow">Culture, community and caring</p><h2>First Nations Radio</h2><p class="lead">The voice of Larrakia and Aboriginal and Torres Strait Islander peoples. Listen to First Nations music, local news and stories from Darwin and communities across the Northern Territory.</p><p><a class="button" href="https://play.google.com/store/apps/details?id=au.radio.firstnationsradio">Get the Android app</a> <a class="button" href="https://apps.apple.com/au/app/first-nations-radio/id1586337850">Get the iPhone app</a></p><img loading="lazy" src="/themes/custom/fnb/assets/source/fnr-app-promo.webp" alt="First Nations Radio mobile app"></div></section>')->id();
+    $home_parts[] = $create_player('Live radio', 'radio')->id();
+    $tv_text = '<section class="feature-section"><div class="section-heading"><p class="eyebrow">First Nations television</p><h2>Watch First Nations TV and Tourism TV</h2><p class="lead">Local stories, culture and community on First Nations TV and Tourism TV.</p></div><div class="channel-grid"><article class="channel-card"><img loading="lazy" src="/themes/custom/fnb/assets/source/fnr-tv-logo.webp" alt="First Nations TV"><h3>First Nations TV</h3><p>Channel 4 in Darwin.</p></article><article class="channel-card"><img loading="lazy" src="/themes/custom/fnb/assets/source/fnr-tourism-tv-logo.webp" alt="Tourism TV"><h3>Tourism TV</h3><p>Channel 42 in Darwin.</p></article></div></section>';
+    $home_parts[] = $create_component('Home — television channels', $tv_text)->id();
+    $home_parts[] = $create_player('Live television and programme guide', 'television')->id();
+    $home_parts[] = $create_component('Home — support and latest news', '<section class="feature-section"><p class="eyebrow">Our supporters</p><h2>News and community stories</h2><p><a href="https://open.spotify.com/show/7DBRlEGLpcdUnF5aNJYxX7">Listen to First Nations Radio news on Spotify</a></p><img loading="lazy" src="/themes/custom/fnb/assets/source/fnr-news-promo.webp" alt="First Nations Radio news"></section>')->id();
+    $create_page('home', 'First Nations Radio', $home_parts);
+  }
+
+  if ($page_needs_import('first-nations-radio', 'Our Radio')) {
+    $editorial_children = [];
+    $editorial_children[] = $create_component('First Nations Radio — public editorial', '<section class="feature-section"><p class="eyebrow">First Nations Radio</p><h2>Voice of a Nation</h2><p class="lead">First Nations Radio is Darwin’s Aboriginal-owned community radio station, sharing First Nations music, news, interviews and information with audiences in Darwin, across the Northern Territory and around Australia.</p><p><a href="https://open.spotify.com/show/7DBRlEGLpcdUnF5aNJYxX7">Listen to First Nations Radio news on Spotify</a></p><img loading="lazy" src="/themes/custom/fnb/assets/source/fnr-radio-profile.webp" alt="First Nations Radio broadcaster profile"><blockquote>“I really enjoy working at First Nations Radio as they have given me training and an understanding how important community radio is.”</blockquote><p>— Michael, broadcaster</p><h2>Online safety</h2><p>Listen to the <strong>Act Now, Stay Secure</strong> community safety series.</p><h2>Radio and Television Pro</h2><p>Providing a voice for Larrakia and all Aboriginal and Torres Strait Islander peoples. Supported by the National Indigenous Australians Agency and Supply Nation.</p><p><a href="https://www.fnb.media/">Learn about First Nations Broadcasting</a></p></section>')->id();
+    $services = [];
+    foreach ([
+      ['Music', 'First Nations music and artists, with opportunities for local musicians to share their work.'],
+      ['Translation', 'Translation across more than 40 Aboriginal and Torres Strait Islander languages and creole dialects.'],
+      ['Production', 'Radio, television, digital and social media production from Darwin.'],
+      ['Interviews', 'Conversations with musicians, community leaders, sports people and local voices.'],
+      ['News and information', 'Local Darwin, Northern Territory and national First Nations news and community information, circulated to Indigenous radio stations across Australia.'],
+      ['Community engagement', 'Connecting traditional owners, custodians, communities, organisations and events.'],
+      ['Hourly weather', 'Weather updates from around Australia, including Aboriginal and Torres Strait Islander names for capital cities.'],
+    ] as [$service_title, $description]) {
+      $services[] = $create_component('Our Radio — ' . $service_title, '<article class="channel-card"><h3>' . $service_title . '</h3><p>' . $description . '</p></article>', 'service_card')->id();
+    }
+    $editorial_children[] = $create_component('First Nations Radio — services', '<section class="feature-section"><div class="section-heading"><p class="eyebrow">What we do</p><h2>Radio, production and community services</h2></div></section>', 'service_grid', $services)->id();
+    $editorial_children[] = $create_component('First Nations Radio — weekly programme schedule', '<section class="feature-section"><div class="section-heading"><p class="eyebrow">On air</p><h2>Current programme schedule</h2></div><div class="channel-grid"><article class="channel-card"><h3>Current programme guide</h3>' . fnb_site_fnr_schedule_link_markup() . '</article></div></section>')->id();
+    $video = $youtube('Radio and Television Pro', 'a7_9svV_O_8', '<p>First Nations Radio shares a voice for Larrakia and Aboriginal and Torres Strait Islander peoples.</p><img loading="lazy" src="/themes/custom/fnb/assets/source/fnr-radio-tv-thumbnail.webp" alt="Radio and Television Pro video preview">');
+    $video_group = $create_component('First Nations Radio — video feature', '<section class="feature-section"><h2>Radio and Television Pro</h2></section>', 'container', [$video->id()]);
+    $editorial_children[] = $video_group->id();
+    $create_page('first-nations-radio', 'Our Radio', $editorial_children, 'first-nations-radio');
+  }
+
+  if ($page_needs_import('about', 'About')) {
+    $about = $create_component('About — First Nations Radio', '<section class="feature-section"><p class="eyebrow">Culture, community and caring</p><h2>About First Nations Radio</h2><p>The Larrakia people are the Traditional Owners and Custodians of the land on which Darwin is built. First Nations Radio is a Darwin Aboriginal radio station serving Darwin and more than 26 local communities across the Northern Territory, as well as Aboriginal and Torres Strait Islander communities across Australia.</p><p>We share First Nations music, interviews, news and information, and programming in Aboriginal and Torres Strait Islander languages. Radio Larrakia began in 1998 and changed direction in 2005 to strengthen its role as a voice for Larrakia and First Nations peoples.</p><p>Our work supports community connection, culture, skills development and Indigenous employment.</p></section>');
+    $create_page('about', 'About', [$about->id()], 'about');
+  }
+
+  if ($page_needs_import('sponsorship', 'Sponsorship')) {
+    $sponsor = $create_component('Sponsorship — First Nations Radio', '<section class="feature-section"><p class="eyebrow">Sponsorship, partnerships and community opportunities</p><h2>Reach our communities</h2><p>First Nations Radio reaches around 210,000 people across Darwin and greater Darwin, and nationally through VAST Channel 913, available in around 2,400 Aboriginal and Torres Strait Islander communities.</p><p>We welcome sponsorship and partnerships that support Indigenous broadcasting, employment, training, mentoring and professional development. Our production team can create and translate material in more than 40 Aboriginal and Torres Strait Islander languages.</p><h3>Media and sponsorship sales</h3><img loading="lazy" src="/themes/custom/fnb/assets/source/fnr-media-sponsorship-sales.webp" alt="Media and Sponsorship Sales"><p>Contact Mike on <a href="tel:+61412295707">0412 295 707</a> or <a href="mailto:mike@mediaandsponsorshipsales.com.au">mike@mediaandsponsorshipsales.com.au</a>.</p><p>We follow cultural protocols and ethical practices in our work with communities.</p></section>');
+    $create_page('sponsorship', 'Sponsorship', [$sponsor->id()], 'sponsorship');
+  }
+
+  if ($page_needs_import('contact', 'Contact')) {
+    $contact = $create_component('Contact — First Nations Radio', '<section class="feature-section"><p class="eyebrow">Let’s chat</p><h2>Contact First Nations Radio</h2><p>For enquiries, call or email our Darwin office.</p><address>38–40, 21 Cavanagh Street<br>Darwin NT 0800<br>GPO Box 4111<br>Darwin NT 0801</address><p>Office hours: Monday to Friday, 9am–5pm.</p><p>Phone: <a href="tel:+61889437900">(08) 8943 7900</a></p><p>Email: <a href="mailto:voice@fnb.media">Voice@fnb.media</a></p></section>');
+    $create_page('contact', 'Contact', [$contact->id()], 'contact');
+  }
+
+  // Append or repair only the imported page links; keep the installed FNR logo
+  // and every unrelated link already managed by editors.
+  $header_ids = $state->get('site_content.header_ids', []);
+  $header = !empty($header_ids[$site_id]) ? $blocks->load($header_ids[$site_id]) : NULL;
+  if ($header && $header->bundle() === 'site_component' && $header->hasField('field_header_menu')) {
+    $items = $header->get('field_header_menu')->getValue();
+    $links = [
+      'Home' => 'internal:/',
+      'First Nations Radio' => 'internal:/first-nations-radio',
+      'About' => 'internal:/about',
+      'Sponsorship' => 'internal:/sponsorship',
+      'Contact' => 'internal:/contact',
+    ];
+    $changed = FALSE;
+    foreach ($links as $title => $uri) {
+      $found = FALSE;
+      foreach ($items as &$item) {
+        if (strcasecmp(trim((string) ($item['title'] ?? '')), $title) === 0) {
+          $found = TRUE;
+          if (($item['uri'] ?? '') !== $uri) { $item['uri'] = $uri; $changed = TRUE; }
+        }
+      }
+      unset($item);
+      if (!$found) { $items[] = ['title' => $title, 'uri' => $uri]; $changed = TRUE; }
+    }
+    if ($changed) {
+      $header->set('field_header_menu', $items)->setNewRevision(TRUE);
+      $header->setRevisionLogMessage('Added the imported First Nations Radio page links; kept the existing header logo.');
+      $header->save();
+    }
+  }
+
+  $footer_ids = $state->get('site_content.footer_ids', []);
+  $footer = !empty($footer_ids[$site_id]) ? $blocks->load($footer_ids[$site_id]) : NULL;
+  if ($footer && $footer->bundle() === 'site_footer') {
+    $footer_changed = FALSE;
+    foreach ([
+      'field_footer_email' => 'voice@fnb.media',
+      'field_footer_phone' => '(08) 8943 7900',
+      'field_footer_address' => "38–40, 21 Cavanagh Street\nDarwin NT 0800\nGPO Box 4111, Darwin NT 0801",
+    ] as $field => $value) {
+      if ($footer->hasField($field) && $footer->get($field)->isEmpty()) { $footer->set($field, $value); $footer_changed = TRUE; }
+    }
+    if ($footer->hasField('field_footer_links')) {
+      $items = $footer->get('field_footer_links')->getValue();
+      foreach ([['About', 'internal:/about'], ['Sponsorship', 'internal:/sponsorship'], ['Contact', 'internal:/contact']] as [$title, $uri]) {
+        $found = FALSE;
+        foreach ($items as $item) if (($item['title'] ?? '') === $title) $found = TRUE;
+        if (!$found) $items[] = ['title' => $title, 'uri' => $uri];
+      }
+      if ($items !== $footer->get('field_footer_links')->getValue()) { $footer->set('field_footer_links', $items); $footer_changed = TRUE; }
+    }
+    if ($footer_changed) {
+      $footer->setNewRevision(TRUE);
+      $footer->setRevisionLogMessage('Added First Nations Radio contact details and imported page links.');
+      $footer->save();
+    }
+  }
+
+  $state->set('fnb_site.fnr_content_imported', TRUE);
+  $entities->clearCachedDefinitions();
+}
+
+/** Create DarwinFM pages, page components, navigation and site contact details. */
+function fnb_site_install_darwinfm_content(): void {
+  $state = \Drupal::state();
+  if ($state->get('fnb_site.darwinfm_content_imported')) return;
+  $node_storage = \Drupal::entityTypeManager()->getStorage('node');
+  $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
+  $site_id = 'darwinfm';
+  $status = ['status' => 1, 'moderation_state' => 'published', 'field_site_id' => $site_id];
+
+  $create_component = static function (string $info, string $markup, string $layout = 'default', array $items = [], ?string $background = NULL) use ($block_storage, $status) {
+    $component = $block_storage->create($status + [
+      'type' => 'site_component', 'info' => $info, 'langcode' => 'en',
+      'field_sc_layout' => $layout, 'field_sc_width' => '100',
+      'field_sc_content' => ['value' => $markup, 'format' => 'fnb_editorial'],
+      'field_sc_items' => array_map(static fn($id) => ['target_id' => $id], $items),
+    ]);
+    if ($background) {
+      $source = DRUPAL_ROOT . '/themes/custom/fnb/assets/source/' . $background;
+      if (is_file($source)) {
+        $directory = 'public://site-components/darwinfm';
+        \Drupal::service('file_system')->prepareDirectory($directory, \Drupal\Core\File\FileSystemInterface::CREATE_DIRECTORY | \Drupal\Core\File\FileSystemInterface::MODIFY_PERMISSIONS);
+        $file = \Drupal::service('file.repository')->writeData(file_get_contents($source), $directory . '/' . $background, \Drupal\Core\File\FileExists::Replace);
+        $file->setPermanent();
+        $file->save();
+        $component->set('field_sc_background', ['target_id' => $file->id(), 'alt' => 'DarwinFM event photograph']);
+      }
+    }
+    $component->save();
+    return $component;
+  };
+
+  $video_urls = [
+    'https://video.squarespace-cdn.com/content/v1/614bd270839a834e251878e4/de6b5abe-6740-49f0-8981-b918c2fc8998/playlist.m3u8',
+    'https://video.squarespace-cdn.com/content/v1/614bd270839a834e251878e4/8ce1931d-197f-4bae-8f04-0a772e4ece6d/playlist.m3u8',
+    'https://video.squarespace-cdn.com/content/v1/614bd270839a834e251878e4/ff365dfd-ed47-4210-85ed-088600db324e/playlist.m3u8',
+  ];
+
+  $home_id = $state->get('fnb_site.site_page_ids.darwinfm');
+  $home = $home_id ? $node_storage->load($home_id) : NULL;
+  if (!$home || $home->bundle() !== 'fnb_page' || !$home->hasField('field_site_id') || $home->get('field_site_id')->value !== $site_id) {
+    throw new \RuntimeException('DarwinFM home page is missing or has the wrong site scope.');
+  }
+  $home_aliases = \Drupal::entityTypeManager()->getStorage('path_alias')->loadByProperties(['alias' => '/darwinfm']);
+  if (!$home_aliases) {
+    PathAlias::create(['path' => '/node/' . $home->id(), 'alias' => '/darwinfm', 'langcode' => 'en'])->save();
+  }
+  // The page shell was created with no sections. Respect any editor content
+  // already added after the shell was installed.
+  if ($home->get('field_site_sections')->isEmpty() && trim((string) $home->get('body')->value) === '') {
+    $video_cards = [];
+    foreach ($video_urls as $delta => $url) {
+      $thumb = $delta < 2 ? 'darwinfm-video-thumb-' . ($delta + 1) . '.webp' : NULL;
+      $image = $thumb ? '<img loading="lazy" src="/themes/custom/fnb/assets/source/' . $thumb . '" alt="DarwinFM XStream video preview">' : '';
+      $video_cards[] = '<article class="channel-card">' . $image . '<h3>XStream Radio video ' . ($delta + 1) . '</h3><p><a href="' . $url . '">Watch video</a></p></article>';
+    }
+    $hero = $create_component('DarwinFM — Home — XStream introduction',
+      '<section class="feature-section"><img class="darwinfm-xstream-logo" src="/themes/custom/fnb/assets/source/darwinfm-xstream-logo.webp" alt="XStream Radio"><p class="eyebrow">Darwin FM 91.5</p><h2>DANCE.PARTY.24/7</h2><h3>DARWIN’S MOSH PIT</h3><p class="lead">Doof Doof your heart out with the latest dance &amp; party music!</p><p><a class="button" href="https://stream.larrakiatv.org:8000/darwinfm">Listen Live</a></p></section>');
+    $events = $create_component('DarwinFM — Home — Darwin events',
+      '<section class="feature-section"><div class="section-heading"><h2>The latest events in Darwin</h2><p>Events featured by DarwinFM.</p></div><div class="channel-grid"><article class="channel-card"><h3>Darwin Aboriginal Art Fair</h3><p>6–9 August 2026 · Darwin City</p><p>Australia’s leading celebration of Aboriginal and Torres Strait Islander art, design and culture. Meet Indigenous-owned art centres, artists, designers, performers and cultural leaders, experience contemporary and traditional works, and support artists by purchasing directly from Indigenous communities.</p><img loading="lazy" src="/themes/custom/fnb/assets/source/darwinfm-event-car.webp" alt="Illuminated festival artwork at night"></article><article class="channel-card"><h3>Darwin Fringe Festival</h3><p>17–26 July 2026 · Darwin city</p><p>The Northern Territory’s largest open-access arts festival celebrates creativity, diversity and community through performances, exhibitions and events. Theatre, comedy, music, dance, cabaret, visual arts and family entertainment transform Darwin into a hub of creative expression.</p></article><article class="channel-card"><h3>Darwin Festival</h3><p>5–23 August 2026 · Darwin city</p><p>A Top End arts and cultural celebration with local, national and international artists across music, theatre, dance, comedy, visual arts and special events.</p></article></div></section>', 'default', [], 'darwinfm-event-car.webp');
+    $mobile = $create_component('DarwinFM — Home — XStream mobile app',
+      '<section class="feature-section"><p class="eyebrow">Listen anywhere</p><h2>Get the party started using your mobile</h2><p>The XStream Radio app is available for Android and Apple devices. Download the XStream Radio app on your phone through the Play Store or Apple App Store.</p></section>');
+    $videos = $create_component('DarwinFM — Home — XStream videos',
+      '<section class="feature-section"><div class="section-heading"><h2>XStream Radio videos</h2></div><div class="channel-grid">' . implode('', $video_cards) . '</div><p>Video playback is hosted by the original DarwinFM video service.</p></section>', 'default');
+    $sponsor = $create_component('DarwinFM — Home — supporting partner',
+      '<section class="feature-section"><p>Supported by</p><img class="darwinfm-support-logo" src="/themes/custom/fnb/assets/source/darwinfm-supply-nation.webp" alt="Supply Nation"></section>');
+    $home_layout = $create_component('DarwinFM — Home — page layout', '', 'container', [$hero->id(), $events->id(), $mobile->id(), $videos->id(), $sponsor->id()]);
+    $home->set('field_site_sections', [['target_id' => $home_layout->id()]])
+      ->set('moderation_state', 'published')->setNewRevision(TRUE);
+    $home->setRevisionLogMessage('Imported DarwinFM homepage content into existing site components.');
+    $home->save();
+  }
+
+  $page_specs = [
+    'sponsorship' => [
+      'title' => 'Sponsorship',
+      'markup' => '<section class="feature-section"><p class="eyebrow">Darwin FM 91.5 Xtreme Radio</p><h2>Sponsorship and promotion</h2><p class="lead">Darwin FM 91.5 is pleased to offer a variety of sponsorship and promotion options. If you’re interested in sponsorship or promoting your products and services on Darwin FM 91.5 Xtreme Radio, please contact us.</p><h3>Media and Sponsorship Sales</h3><p>Call Mike: <a href="tel:+61412295707">0412 295 707</a></p><p>Email: <a href="mailto:mike@mediaandsponsorshipsales.com.au">mike@mediaandsponsorshipsales.com.au</a></p></section>',
+    ],
+    'contact' => [
+      'title' => 'Contact',
+      'markup' => '<section class="feature-section"><p class="eyebrow">Darwin FM 91.5</p><h2>Get in touch</h2><address>Unit 38–40, 21 Cavenagh Street<br>Darwin NT 0801</address><p>Hours: Monday–Friday, 9am–5pm</p><p>Phone: <a href="tel:+61889437900">(08) 8943 7900</a></p><p>Email: <a href="mailto:info@fnb.media">info@fnb.media</a></p></section>',
+    ],
+  ];
+  foreach ($page_specs as $slug => $spec) {
+    $matches = $node_storage->loadByProperties(['type' => 'fnb_page', 'field_site_id' => $site_id, 'title' => $spec['title']]);
+    $page = $matches ? reset($matches) : NULL;
+    if (!$page) {
+      $component = $create_component('DarwinFM — ' . $spec['title'] . ' — page content', $spec['markup']);
+      $layout = $create_component('DarwinFM — ' . $spec['title'] . ' — page layout', '', 'container', [$component->id()]);
+      $page = $node_storage->create([
+        'type' => 'fnb_page', 'title' => $spec['title'], 'status' => 1,
+        'moderation_state' => 'published', 'field_site_id' => $site_id,
+        'body' => ['value' => '', 'format' => 'fnb_editorial'],
+        'field_site_sections' => [['target_id' => $layout->id()]],
+      ]);
+      $page->save();
+    }
+    $alias = '/darwinfm/' . $slug;
+    $aliases = \Drupal::entityTypeManager()->getStorage('path_alias')->loadByProperties(['alias' => $alias]);
+    if (!$aliases) {
+      PathAlias::create(['path' => '/node/' . $page->id(), 'alias' => $alias, 'langcode' => 'en'])->save();
+    }
+    $state->set('fnb_site.page_ids.darwinfm.' . $slug, (int) $page->id());
+  }
+
+  $header_ids = $state->get('site_content.header_ids', []);
+  $header = !empty($header_ids[$site_id]) ? $block_storage->load($header_ids[$site_id]) : NULL;
+  if ($header && $header->bundle() === 'site_component' && $header->hasField('field_header_menu')) {
+    $logo_added = FALSE;
+    if ($header->hasField('field_header_logo') && $header->get('field_header_logo')->isEmpty()) {
+      $source = DRUPAL_ROOT . '/themes/custom/fnb/assets/source/darwinfm-xstream-logo.webp';
+      if (is_file($source)) {
+        $directory = 'public://site-components/darwinfm';
+        \Drupal::service('file_system')->prepareDirectory($directory, \Drupal\Core\File\FileSystemInterface::CREATE_DIRECTORY | \Drupal\Core\File\FileSystemInterface::MODIFY_PERMISSIONS);
+        $file = \Drupal::service('file.repository')->writeData(file_get_contents($source), $directory . '/darwinfm-xstream-logo.webp', \Drupal\Core\File\FileExists::Replace);
+        $file->setPermanent();
+        $file->save();
+        $header->set('field_header_logo', ['target_id' => $file->id(), 'alt' => 'XStream Radio Darwin FM 91.5']);
+        $logo_added = TRUE;
+      }
+    }
+    $items = $header->get('field_header_menu')->getValue();
+    foreach ([['Sponsorship', 'internal:/darwinfm/sponsorship'], ['Contact', 'internal:/darwinfm/contact']] as [$title, $uri]) {
+      $found = FALSE;
+      foreach ($items as $item) if (($item['title'] ?? '') === $title) $found = TRUE;
+      if (!$found) $items[] = ['title' => $title, 'uri' => $uri];
+    }
+    $header_changed = $items !== $header->get('field_header_menu')->getValue();
+    if ($header_changed || $logo_added) {
+      $header->set('field_header_menu', $items)->setNewRevision(TRUE);
+      $header->setRevisionLogMessage($header_changed ? 'Added DarwinFM Sponsorship and Contact navigation links.' : 'Added the DarwinFM XStream logo to the site header.');
+      $header->save();
+    }
+  }
+
+  $footer_ids = $state->get('site_content.footer_ids', []);
+  $footer = !empty($footer_ids[$site_id]) ? $block_storage->load($footer_ids[$site_id]) : NULL;
+  if ($footer && $footer->bundle() === 'site_footer') {
+    foreach ([
+      'field_footer_email' => ['value' => 'dfm@fnb.media'],
+      'field_footer_phone' => ['value' => '(08) 8943 7900'],
+      'field_footer_address' => ['value' => 'Unit 38–40, 21 Cavenagh Street, Darwin NT 0800'],
+    ] as $field_name => $value) {
+      if ($footer->hasField($field_name) && $footer->get($field_name)->isEmpty()) $footer->set($field_name, $value);
+    }
+    if ($footer->hasField('field_footer_links')) {
+      $items = $footer->get('field_footer_links')->getValue();
+      foreach ([['Sponsorship', 'internal:/darwinfm/sponsorship'], ['Contact', 'internal:/darwinfm/contact']] as [$title, $uri]) {
+        $found = FALSE;
+        foreach ($items as $item) if (($item['title'] ?? '') === $title) $found = TRUE;
+        if (!$found) $items[] = ['title' => $title, 'uri' => $uri];
+      }
+      if ($items !== $footer->get('field_footer_links')->getValue()) $footer->set('field_footer_links', $items);
+    }
+    $footer->setNewRevision(TRUE);
+    $footer->setRevisionLogMessage('Added DarwinFM contact details and page links.');
+    $footer->save();
+  }
+  $state->set('fnb_site.darwinfm_content_imported', TRUE);
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
 function fnb_site_install_fnr_migration(): void {
   $state = \Drupal::state();
   $storage = \Drupal::entityTypeManager()->getStorage('block_content');

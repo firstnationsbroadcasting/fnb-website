@@ -398,3 +398,28 @@ html{overflow-x:clip}.page-content>div>section.services-section{width:100cqw;max
 }
 .sc-page-sections { padding-block-start: 0; }
 
+/* Site palettes are selected in FNB site settings. Unset/current preserves the theme defaults. */
+body:has(.site-main.site-palette--light){--site-page-background:#fff;--site-page-foreground:#111;--site-chrome-background:#fff;--site-chrome-foreground:#111;--site-chrome-link:#262626;--site-chrome-hover:#8b351d;--site-chrome-muted:#444;--site-chrome-border:#bbb;--site-eyebrow:#8b351d}
+body:has(.site-main.site-palette--dark){--site-page-background:#000;--site-page-foreground:#fff;--site-chrome-background:#000;--site-chrome-foreground:#fff;--site-chrome-link:#fff;--site-chrome-hover:#e2b855;--site-chrome-muted:#ddd;--site-chrome-border:#777;--site-eyebrow:#e2b855}
+body:has(.site-main.site-palette--warm){--site-page-background:#f5f2eb;--site-page-foreground:#28241f;--site-chrome-background:#e8e1d4;--site-chrome-foreground:#28241f;--site-chrome-link:#28241f;--site-chrome-hover:#8b351d;--site-chrome-muted:#514b43;--site-chrome-border:#aaa196;--site-eyebrow:#8b351d}
+body:has(.site-main.site-palette--ocean){--site-page-background:#eaf3f7;--site-page-foreground:#102b3a;--site-chrome-background:#12394b;--site-chrome-foreground:#fff;--site-chrome-link:#fff;--site-chrome-hover:#c5e9f4;--site-chrome-muted:#d5e4e9;--site-chrome-border:#68818b;--site-eyebrow:#15556e}
+body{background:var(--site-page-background,var(--paper));color:var(--site-page-foreground,var(--ink))}
+.site-header{background:var(--site-chrome-background,#17191a);color:var(--site-chrome-foreground,#fff)}
+.site-header nav a{color:var(--site-chrome-link,#fff)}
+.site-header nav a:hover,.site-header nav a:focus{color:var(--site-chrome-hover,#e2b855)}
+.site-header .menu-toggle{color:var(--site-chrome-foreground,#fff);background:var(--site-chrome-background,#17191a);border-color:var(--site-chrome-muted,#aaa)}
+.site-header nav{background:var(--site-chrome-background,#17191a)}
+.site-footer{background:var(--site-chrome-background,#17191a);color:var(--site-chrome-foreground,#f5f2eb)}
+.site-footer a{color:var(--site-chrome-hover,#f2cf7a)}
+.site-footer .copyright{border-color:var(--site-chrome-border,#555);color:var(--site-chrome-muted,#c6c3bd)}
+body:has(.site-main.site-palette--dark) .eyebrow{color:var(--site-eyebrow)}
+.site-main.site-palette--light{background:#fff;color:#111}
+.site-main.site-palette--dark{background:#000;color:#fff}
+.site-main.site-palette--warm{background:#f5f2eb;color:#28241f}
+.site-main.site-palette--ocean{background:#eaf3f7;color:#102b3a}
+.site-header.site-palette--light,.site-footer.site-palette--light{--site-chrome-background:#fff;--site-chrome-foreground:#111;--site-chrome-link:#262626;--site-chrome-hover:#8b351d;--site-chrome-muted:#444;--site-chrome-border:#bbb}
+.site-header.site-palette--dark,.site-footer.site-palette--dark{--site-chrome-background:#000;--site-chrome-foreground:#fff;--site-chrome-link:#fff;--site-chrome-hover:#e2b855;--site-chrome-muted:#ddd;--site-chrome-border:#777}
+.site-header.site-palette--warm,.site-footer.site-palette--warm{--site-chrome-background:#e8e1d4;--site-chrome-foreground:#28241f;--site-chrome-link:#28241f;--site-chrome-hover:#8b351d;--site-chrome-muted:#514b43;--site-chrome-border:#aaa196}
+.site-header.site-palette--ocean,.site-footer.site-palette--ocean{--site-chrome-background:#12394b;--site-chrome-foreground:#fff;--site-chrome-link:#fff;--site-chrome-hover:#c5e9f4;--site-chrome-muted:#d5e4e9;--site-chrome-border:#68818b}
+.darwinfm-xstream-logo{display:block;width:min(34rem,80%);height:auto;margin:0 auto 2rem}.darwinfm-support-logo{display:block;width:min(20rem,70%);height:auto;margin:1rem auto}
+

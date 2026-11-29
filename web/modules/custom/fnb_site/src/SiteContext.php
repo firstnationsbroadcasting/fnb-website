@@ -14,7 +14,7 @@ final class SiteContext {
     return is_array($configured) && $configured ? $configured : [
       'fnb' => ['label' => 'First Nations Broadcasting', 'path' => '/fnb'],
       'fnr' => ['label' => 'First Nations Radio', 'path' => '/fnr'],
-      'darwinfm' => ['label' => 'Darwin FM', 'path' => '/darwinfm'],
+      'darwinfm' => ['label' => 'DarwinFM', 'path' => '/darwinfm'],
     ];
   }
 
@@ -49,6 +49,10 @@ final class SiteContext {
     $site = $this->current();
     if (!$site || $path === '' || !str_starts_with($path, '/')) return $path;
     if ($path === $site['path'] || str_starts_with($path, $site['path'] . '/')) return $path;
+    foreach ($this->definitions() as $id => $definition) {
+      $prefix = '/' . trim((string) ($definition['path'] ?? '/' . $id), '/');
+      if ($path === $prefix || str_starts_with($path, $prefix . '/')) return $path;
+    }
     if (preg_match('~^/(?:admin|user|core|modules|themes|sites|quickroll4|healthz\.php)(?:/|$)~', $path)) return $path;
     return $site['path'] . ($path === '/' ? '' : $path);
   }

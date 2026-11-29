@@ -9,3 +9,9 @@ fnb_site.news_settings:
   description: 'Configure optional introductory, embedded, and audio content on the News page.'
   route_name: fnb_site.news_settings
   parent: system.admin_config_content
+
+fnb_site.appearance_settings:
+  title: 'Site appearance'
+  description: 'Choose the page, header, and footer color palette for each site.'
+  route_name: fnb_site.appearance_settings
+  parent: system.admin_config_system

@@ -31,6 +31,25 @@ function fnb_site_theme(): array {
   ];
 }
 
+/** Return the supported site-wide color palettes. */
+function fnb_site_palette_options(): array {
+  return [
+    'current' => t('Current colors (leave the existing appearance unchanged)'),
+    'light' => t('White background with black text'),
+    'dark' => t('Black background with white text'),
+    'warm' => t('Warm cream background with charcoal text'),
+    'ocean' => t('Pale blue background with navy text'),
+  ];
+}
+
+/** Return the palette selected for the current site. */
+function fnb_site_current_palette(): string {
+  $site_id = \Drupal::service('fnb_site.context')->currentId() ?: 'fnb';
+  $sites = \Drupal::config('fnb_site.settings')->get('sites') ?: [];
+  $palette = $sites[$site_id]['palette'] ?? 'current';
+  return array_key_exists($palette, fnb_site_palette_options()) ? $palette : 'current';
+}
+
 /** Add the public News link to the structured shared navigation. */
 function fnb_site_install_news_menu_link(): void {
   $header_id = \Drupal::state()->get('site_content.header_id');
@@ -49,23 +68,26 @@ function fnb_site_form_user_login_form_alter(array &$form): void {
   $form['#attributes']['class'][] = 'fnb-login-form';
 }
 
+/** Return site labels from the configured local multisite definitions. */
+function fnb_site_site_id_allowed_values(\Drupal\Core\Field\FieldStorageDefinitionInterface $definition, ?\Drupal\Core\Entity\FieldableEntityInterface $entity = NULL, &$cacheable = TRUE): array {
+  $sites = \Drupal::config('fnb_site.settings')->get('sites') ?: [];
+  $values = [];
+  foreach ($sites as $id => $site) {
+    if (isset($site['label']) && trim((string) $site['label']) !== '') $values[(string) $id] = (string) $site['label'];
+  }
+  return $values ?: [
+    'fnb' => 'First Nations Broadcasting',
+    'fnr' => 'First Nations Radio',
+    'darwinfm' => 'DarwinFM',
+  ];
+}
+
 /** Show the local site chooser at the unprefixed home page. */
 function fnb_site_preprocess_page(array &$variables): void {
   $request = \Drupal::request();
+  $variables['site_palette'] = fnb_site_current_palette();
   if ($request->getPathInfo() === '/' && !\Drupal::service('fnb_site.context')->currentId()) {
     $variables['fnb_site_selector'] = (new \Drupal\fnb_site\Controller\SiteSelectorController())->selector();
-  }
-  $site_context = \Drupal::service('fnb_site.context');
-  $unprefixed = $site_context->unprefixPath(parse_url((string) $request->server->get('REQUEST_URI'), PHP_URL_PATH) ?: $request->getPathInfo());
-  $site_id = $site_context->currentId();
-  if (in_array($site_id, ['fnr', 'darwinfm'], TRUE) && $unprefixed === '/') {
-    $page_id = \Drupal::state()->get('fnb_site.site_page_ids.' . $site_id);
-    $page = $page_id ? \Drupal\node\Entity\Node::load($page_id) : NULL;
-    if ($page) {
-      // Use the normal node renderer so title, layout, edit controls and cache
-      // metadata stay identical to an ordinary editable FNB page.
-      $variables['page']['content'] = \Drupal::entityTypeManager()->getViewBuilder('node')->view($page);
-    }
   }
 }
 
@@ -76,10 +98,12 @@ function fnb_site_initialize_editorial_sites(bool $reset = FALSE): void {
   $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
   $header_ids = $state->get('site_content.header_ids', []);
   $footer_ids = $state->get('site_content.footer_ids', []);
-  $sites = [
-    'fnr' => ['label' => 'First Nations Radio', 'copyright' => 'First Nations Radio'],
-    'darwinfm' => ['label' => 'Darwin FM', 'copyright' => 'Darwin FM'],
-  ];
+  $definitions = \Drupal::config('fnb_site.settings')->get('sites') ?: [];
+  $sites = [];
+  foreach (['fnr' => 'First Nations Radio', 'darwinfm' => 'DarwinFM'] as $site_id => $fallback_label) {
+    $label = trim((string) ($definitions[$site_id]['label'] ?? $fallback_label)) ?: $fallback_label;
+    $sites[$site_id] = ['label' => $label, 'copyright' => $label];
+  }
 
   foreach ($sites as $site_id => $site) {
     $chrome_ids = [
@@ -146,7 +170,8 @@ function fnb_site_initialize_editorial_sites(bool $reset = FALSE): void {
         'status' => 1, 'moderation_state' => 'published',
       ]);
     }
-    $header->set('field_site_id', $site_id)
+    $header->set('info', $site['label'] . ' header')
+      ->set('field_site_id', $site_id)
       ->set('field_sc_layout', 'container')
       ->set('field_sc_content', ['value' => '', 'format' => 'fnb_editorial']);
     if ($header->hasField('field_sc_items')) $header->set('field_sc_items', []);
@@ -177,7 +202,7 @@ function fnb_site_initialize_editorial_sites(bool $reset = FALSE): void {
         'status' => 1, 'moderation_state' => 'published',
       ]);
     }
-    $footer->set('field_site_id', $site_id);
+    $footer->set('info', $site['label'] . ' footer')->set('field_site_id', $site_id);
     foreach (['field_footer_email', 'field_footer_phone', 'field_footer_address', 'field_footer_social', 'field_footer_links'] as $field_name) {
       if ($footer->hasField($field_name)) $footer->set($field_name, []);
     }
