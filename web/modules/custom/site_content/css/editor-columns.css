@@ -15,6 +15,13 @@
   overflow-x: auto;
 }
 
+.sc-editor-fields > .sc-editor-moderation-state {
+  margin-block: 0 1rem;
+  padding: .75rem 1rem;
+  border-inline-start: 4px solid #d9aa49;
+  background: #f5f2eb;
+}
+
 .sc-editor-sidebar :is(input, textarea, select, .button) {
   max-width: 100%;
   box-sizing: border-box;

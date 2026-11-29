@@ -69,3 +69,13 @@ fnb_site.settings:
               url:
                 type: uri
                 label: 'Audio URL'
+    sites:
+      type: mapping
+      label: 'Local site definitions'
+      mapping:
+        label:
+          type: label
+          label: 'Site label'
+        path:
+          type: string
+          label: 'Local path prefix'

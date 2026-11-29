@@ -1,0 +1,9 @@
+<section class="site-selector" aria-labelledby="site-selector-title">
+  <p class="eyebrow">Choose a site</p>
+  <h1 id="site-selector-title">First Nations Broadcasting</h1>
+  <div class="site-selector__grid">
+    {% for site in sites %}
+      <a class="site-selector__link" href="{{ site.path }}"><span>{{ site.label }}</span><span aria-hidden="true">→</span></a>
+    {% endfor %}
+  </div>
+</section>

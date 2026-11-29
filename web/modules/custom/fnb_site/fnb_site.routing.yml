@@ -14,10 +14,11 @@ fnb_site.news_settings:
   requirements:
     _permission: 'administer site configuration'
 
-fnb_site.news:
-  path: '/news'
+fnb_site.delete_expired_news:
+  path: '/news/delete-expired'
   defaults:
-    _controller: '\Drupal\fnb_site\Controller\NewsController::listing'
-    _title: 'News'
+    _form: '\Drupal\fnb_site\Form\DeleteExpiredNewsForm'
+    _title: 'Delete expired news'
   requirements:
-    _access: 'TRUE'
+    _permission: 'delete any site_news_item block content'
+

@@ -2,6 +2,7 @@
 
 use Drupal\block_content\Entity\BlockContent;
 use Drupal\block_content\Entity\BlockContentType;
+use Drupal\node\Entity\NodeType;
 use Drupal\editor\Entity\Editor;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
@@ -19,6 +20,7 @@ function site_content_install(): void {
   site_content_install_schema();
   site_content_install_workflow();
   site_content_install_fields();
+  site_content_install_news_item_schema();
   site_content_install_editor();
   site_content_install_role();
   site_content_import_existing_pages();
@@ -49,7 +51,71 @@ function site_content_install(): void {
   site_content_update_8042();
   site_content_update_8043();
   site_content_update_8044();
+  site_content_update_8045();
+  site_content_update_8046();
+  site_content_update_8047();
+  site_content_update_8048();
+  site_content_update_8049();
+  fnb_site_ensure_news_page();
+  fnb_site_initialize_editorial_sites();
   \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+/** Add revisionable News item blocks and their editorial fields. */
+function site_content_install_news_item_schema(): void {
+  if (!BlockContentType::load('site_news_item')) {
+    BlockContentType::create(['id' => 'site_news_item', 'label' => 'News item', 'revision' => TRUE, 'description' => 'Structured, revisionable news story displayed by a News listing component.'])->save();
+  }
+  $date_storage = FieldStorageConfig::loadByName('block_content', 'field_news_date');
+  if (!$date_storage) {
+    $date_storage = FieldStorageConfig::create(['field_name' => 'field_news_date', 'entity_type' => 'block_content', 'type' => 'datetime', 'cardinality' => 1, 'settings' => ['datetime_type' => 'date']]);
+    $date_storage->save();
+  }
+  if (!FieldConfig::loadByName('block_content', 'site_news_item', 'field_news_date')) {
+    FieldConfig::create(['field_storage' => $date_storage, 'bundle' => 'site_news_item', 'label' => 'News date', 'default_value' => [['default_date_type' => 'now', 'default_date' => '']]])->save();
+  }
+  site_content_add_field('block_content', 'site_news_item', 'field_news_body', 'text_long', 'News text', NULL, 1, TRUE);
+  site_content_add_field('block_content', 'site_news_item', 'field_news_youtube', 'string', 'YouTube video URL');
+  site_content_add_field('block_content', 'site_news_item', 'field_news_audio', 'link', 'Audio URL');
+  site_content_add_field('block_content', 'site_news_item', 'field_news_image', 'image', 'Optional picture', ['uri_scheme' => 'public', 'alt_field' => TRUE, 'alt_field_required' => TRUE, 'title_field' => FALSE]);
+  site_content_add_field('block_content', 'site_news_item', 'field_news_image_position', 'list_string', 'Picture placement', ['left' => 'Left of text', 'right' => 'Right of text', 'center' => 'Centered above text']);
+  site_content_add_field('block_content', 'site_news_item', 'field_news_youtube_position', 'list_string', 'Video placement', ['left' => 'Left of text', 'right' => 'Right of text', 'center' => 'Centered above text']);
+  site_content_add_field('block_content', 'site_news_item', 'field_legacy_news_id', 'integer', 'Imported News ID');
+  site_content_add_field('block_content', 'site_news_item', 'field_site_id', 'list_string', 'Site', ['fnb' => 'First Nations Broadcasting', 'fnr' => 'First Nations Radio', 'darwinfm' => 'Darwin FM']);
+
+  foreach (['field_news_image_position', 'field_news_youtube_position'] as $field_name) {
+    $field = FieldConfig::loadByName('block_content', 'site_news_item', $field_name);
+    if ($field) $field->setDefaultValue([['value' => 'center']])->save();
+  }
+  $body = FieldConfig::loadByName('block_content', 'site_news_item', 'field_news_body');
+  if ($body) $body->setDefaultValue([['value' => '', 'format' => 'fnb_editorial']])->save();
+  $date = FieldConfig::loadByName('block_content', 'site_news_item', 'field_news_date');
+  if ($date) $date->setDefaultValue([['default_date_type' => 'now', 'default_date' => '']])->save();
+  $expiration_storage = FieldStorageConfig::loadByName('block_content', 'field_news_expiration');
+  if (!$expiration_storage) {
+    $expiration_storage = FieldStorageConfig::create(['field_name' => 'field_news_expiration', 'entity_type' => 'block_content', 'type' => 'datetime', 'cardinality' => 1, 'settings' => ['datetime_type' => 'date']]);
+    $expiration_storage->save();
+  }
+  if (!FieldConfig::loadByName('block_content', 'site_news_item', 'field_news_expiration')) {
+    FieldConfig::create(['field_storage' => $expiration_storage, 'bundle' => 'site_news_item', 'label' => 'Expiration date', 'description' => 'After this date, the item is removed from the public News list and search.'])->save();
+  }
+  $site = FieldConfig::loadByName('block_content', 'site_news_item', 'field_site_id');
+  if ($site) $site->setDefaultValue([['value' => 'fnb']])->save();
+
+  $view = \Drupal::service('entity_display.repository')->getViewDisplay('block_content', 'site_news_item');
+  foreach (['field_news_date', 'field_news_expiration', 'field_news_body', 'field_news_youtube', 'field_news_audio', 'field_news_image', 'field_news_image_position', 'field_news_youtube_position', 'field_legacy_news_id', 'field_site_id'] as $field_name) $view->removeComponent($field_name);
+  $view->save();
+  $form = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_news_item');
+  $form->setComponent('field_site_id', ['type' => 'options_select', 'weight' => 0]);
+  $form->setComponent('field_news_date', ['type' => 'datetime_default', 'weight' => 1]);
+  $form->setComponent('field_news_expiration', ['type' => 'datetime_default', 'weight' => 2]);
+  $form->setComponent('field_news_body', ['type' => 'text_textarea', 'weight' => 3, 'settings' => ['rows' => 16]]);
+  $form->setComponent('field_news_image', ['type' => 'image_image', 'weight' => 4]);
+  $form->setComponent('field_news_image_position', ['type' => 'options_select', 'weight' => 5]);
+  $form->setComponent('field_news_youtube', ['type' => 'string_textfield', 'weight' => 6]);
+  $form->setComponent('field_news_youtube_position', ['type' => 'options_select', 'weight' => 7]);
+  $form->setComponent('field_news_audio', ['type' => 'link_default', 'weight' => 8]);
+  $form->removeComponent('field_legacy_news_id')->save();
 }
 
 /** Include the structured news node type in the editorial workflow. */
@@ -81,6 +147,183 @@ function site_content_update_8044(): void {
   }
 }
 
+/** Add the dynamic News listing to the reusable page component layouts. */
+function site_content_update_8045(): void {
+  $field = FieldStorageConfig::loadByName('block_content', 'field_sc_layout');
+  if (!$field) return;
+  $values = $field->getSetting('allowed_values') ?: [];
+  if (!isset($values['news_listing'])) {
+    $values['news_listing'] = 'News listing';
+    $field->setSetting('allowed_values', $values)->save();
+  }
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+}
+
+/** Add News item blocks to the editorial workflow and component references. */
+function site_content_update_8046(): void {
+  site_content_install_news_item_schema();
+  $workflow = Workflow::load('site_editorial');
+  if ($workflow) {
+    $settings = $workflow->getTypePlugin()->getConfiguration();
+    $entities = $settings['entity_types'] ?? [];
+    $entities['block_content'] = array_values(array_unique(array_merge($entities['block_content'] ?? [], ['site_news_item'])));
+    $settings['entity_types'] = $entities;
+    $workflow->getTypePlugin()->setConfiguration($settings);
+    $workflow->save();
+  }
+  $field = FieldConfig::loadByName('block_content', 'site_component', 'field_sc_items');
+  if ($field) {
+    $settings = $field->getSetting('handler_settings') ?: [];
+    $bundles = $settings['target_bundles'] ?? [];
+    $bundles['site_news_item'] = 'site_news_item';
+    $settings['target_bundles'] = $bundles;
+    $field->setSetting('handler_settings', $settings)
+      ->setDescription('Add child components to an intentional group. For News listing components, add News item blocks here; published items are displayed by date.')
+      ->save();
+  }
+  $component_form = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_component');
+  $items_widget = $component_form->getComponent('field_sc_items');
+  if ($items_widget) {
+    $items_widget['settings']['placeholder'] = 'Add nested components or News items';
+    $component_form->setComponent('field_sc_items', $items_widget)->save();
+  }
+  $role = Role::load('site_editor');
+  if ($role) {
+    foreach (['create site_news_item block content', 'edit any site_news_item block content', 'delete any site_news_item block content'] as $permission) $role->grantPermission($permission);
+    foreach (['create fnb_news content', 'edit any fnb_news content', 'delete any fnb_news content'] as $permission) $role->revokePermission($permission);
+    $role->save();
+  }
+  \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+  fnb_site_ensure_news_page();
+}
+
+/** Add optional expiration dates to News item blocks. */
+function site_content_update_8047(): void {
+  $storage = FieldStorageConfig::loadByName('block_content', 'field_news_expiration');
+  if (!$storage) {
+    $storage = FieldStorageConfig::create(['field_name' => 'field_news_expiration', 'entity_type' => 'block_content', 'type' => 'datetime', 'cardinality' => 1, 'settings' => ['datetime_type' => 'date']]);
+    $storage->save();
+  }
+  if (!FieldConfig::loadByName('block_content', 'site_news_item', 'field_news_expiration')) {
+    FieldConfig::create(['field_storage' => $storage, 'bundle' => 'site_news_item', 'label' => 'Expiration date', 'description' => 'After this date, the item is removed from the public News list and search.'])->save();
+  }
+  $view = \Drupal::service('entity_display.repository')->getViewDisplay('block_content', 'site_news_item');
+  $view->removeComponent('field_news_expiration')->save();
+  $form = \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_news_item');
+  $form->setComponent('field_news_date', ['type' => 'datetime_default', 'weight' => 1]);
+  $form->setComponent('field_news_expiration', ['type' => 'datetime_default', 'weight' => 2]);
+  $form->setComponent('field_news_body', ['type' => 'text_textarea', 'weight' => 3, 'settings' => ['rows' => 16]]);
+  $form->setComponent('field_news_image', ['type' => 'image_image', 'weight' => 4]);
+  $form->setComponent('field_news_image_position', ['type' => 'options_select', 'weight' => 5]);
+  $form->setComponent('field_news_youtube', ['type' => 'string_textfield', 'weight' => 6]);
+  $form->setComponent('field_news_youtube_position', ['type' => 'options_select', 'weight' => 7]);
+  $form->setComponent('field_news_audio', ['type' => 'link_default', 'weight' => 8]);
+  $form->save();
+}
+
+/** Transfer legacy component values and remove retired photo and News fields. */
+function site_content_update_8048(): void {
+  fnb_site_cleanup_legacy_news();
+
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
+    if (BlockContentType::load('site_photo')) {
+      site_content_add_field('block_content', 'site_photo', 'field_photo_action', 'list_string', 'Picture action', ['none' => 'Do nothing', 'zoom' => 'Zoom', 'link' => 'Open a URL']);
+      foreach ($block_storage->loadByProperties(['type' => 'site_photo']) as $photo) {
+        $migrated_revision = FALSE;
+        $photo_revision_ids = array_keys($block_storage->getQuery()->allRevisions()->condition($photo->getEntityType()->getKey('id'), $photo->id())->accessCheck(FALSE)->execute());
+        sort($photo_revision_ids, SORT_NUMERIC);
+        foreach ($photo_revision_ids as $revision_id) {
+          $revision = $block_storage->loadRevision($revision_id);
+          if (!$revision->hasField('field_photo_zoom') || !$revision->hasField('field_photo_action') || !$revision->get('field_photo_action')->isEmpty()) continue;
+          $revision->setNewRevision(TRUE);
+          $revision->set('field_photo_action', $revision->get('field_photo_zoom')->value ? 'zoom' : 'none');
+          $revision->setRevisionLogMessage('Transferred the legacy photo zoom setting to Picture action.');
+          $revision->save();
+          $migrated_revision = TRUE;
+        }
+        if ($migrated_revision) {
+          // Re-promote the entity's original current revision, since the loop
+          // also writes historical revisions as new action-bearing revisions.
+          $photo->setNewRevision(TRUE);
+          $photo->set('field_photo_action', $photo->get('field_photo_action')->value ?: ($photo->get('field_photo_zoom')->value ? 'zoom' : 'none'));
+          $photo->setRevisionLogMessage('Preserved the current photo revision after transferring legacy zoom values.');
+          $photo->save();
+        }
+      }
+      \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_photo')
+        ->removeComponent('field_photo_zoom')
+        ->setComponent('field_photo_action', ['type' => 'options_select', 'weight' => 3])
+        ->save();
+      $zoom_field = FieldConfig::loadByName('block_content', 'site_photo', 'field_photo_zoom');
+      if ($zoom_field) $zoom_field->delete();
+      $zoom_storage = FieldStorageConfig::loadByName('block_content', 'field_photo_zoom');
+      if ($zoom_storage && !\Drupal::entityTypeManager()->getStorage('field_config')->loadByProperties(['field_name' => 'field_photo_zoom'])) $zoom_storage->delete();
+    }
+
+    $obsolete_layouts = ['section', 'cards', 'profile', 'media', 'callout', 'media_text'];
+    foreach ($block_storage->loadByProperties(['type' => 'site_component']) as $component) {
+      if (!$component->hasField('field_sc_layout') || !in_array($component->get('field_sc_layout')->value, $obsolete_layouts, TRUE)) continue;
+      $component->set('field_sc_layout', 'default')->setNewRevision(TRUE);
+      $component->setRevisionLogMessage('Replaced a retired layout choice with the existing Default content layout.');
+      $component->save();
+    }
+    $layout_storage = FieldStorageConfig::loadByName('block_content', 'field_sc_layout');
+    if ($layout_storage) {
+      $values = $layout_storage->getSetting('allowed_values') ?: [];
+      foreach ($obsolete_layouts as $layout) unset($values[$layout]);
+      $layout_storage->setSetting('allowed_values', $values)->save();
+    }
+
+    if (!NodeType::load('fnb_news')) {
+      $legacy_field = FieldConfig::loadByName('block_content', 'site_news_item', 'field_legacy_news_id');
+      if ($legacy_field) $legacy_field->delete();
+      $legacy_storage = FieldStorageConfig::loadByName('block_content', 'field_legacy_news_id');
+      if ($legacy_storage && !\Drupal::entityTypeManager()->getStorage('field_config')->loadByProperties(['field_name' => 'field_legacy_news_id'])) $legacy_storage->delete();
+    }
+    \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+  }
+  catch (\Throwable $exception) {
+    $transaction->rollBack();
+    throw $exception;
+  }
+  unset($transaction);
+}
+
+/** Scope editorial pages and reusable components to FNB, FNR or Darwin FM. */
+function site_content_update_8049(): void {
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    $allowed = ['fnb' => 'First Nations Broadcasting', 'fnr' => 'First Nations Radio', 'darwinfm' => 'Darwin FM'];
+    foreach ([['node', 'fnb_page'], ['block_content', 'site_component'], ['block_content', 'site_youtube'], ['block_content', 'site_photo'], ['block_content', 'site_footer']] as [$entity_type, $bundle]) {
+      site_content_add_field($entity_type, $bundle, 'field_site_id', 'list_string', 'Site', $allowed);
+      $form = \Drupal::service('entity_display.repository')->getFormDisplay($entity_type, $bundle);
+      $form->setComponent('field_site_id', ['type' => 'options_select', 'weight' => 0])->save();
+    }
+
+    foreach (['node' => ['fnb_page'], 'block_content' => ['site_component', 'site_youtube', 'site_photo', 'site_footer']] as $entity_type => $bundles) {
+      foreach ($bundles as $bundle) {
+        foreach (\Drupal::entityTypeManager()->getStorage($entity_type)->loadByProperties(['type' => $bundle]) as $entity) {
+          if ($entity->hasField('field_site_id') && $entity->get('field_site_id')->isEmpty()) {
+            $entity->set('field_site_id', 'fnb');
+            if (method_exists($entity, 'setNewRevision')) {
+              $entity->setNewRevision(TRUE);
+              if (method_exists($entity, 'setRevisionLogMessage')) $entity->setRevisionLogMessage('Assigned existing content to the First Nations Broadcasting site.');
+            }
+            $entity->save();
+          }
+        }
+      }
+    }
+  }
+  catch (\Throwable $exception) {
+    $transaction->rollBack();
+    throw $exception;
+  }
+  unset($transaction);
+}
+
 function site_content_install_schema(): void {
   if (!BlockContentType::load('site_component')) {
     BlockContentType::create([
@@ -102,6 +345,14 @@ function site_content_install_schema(): void {
     $youtube_type = BlockContentType::load('site_youtube');
     $youtube_type->setDescription('Dedicated video component with optional rich text above, below, or to either side of the player, plus a full-width centered option.')->save();
   }
+  if (!BlockContentType::load('site_news_item')) {
+    BlockContentType::create([
+      'id' => 'site_news_item',
+      'label' => 'News item',
+      'revision' => TRUE,
+      'description' => 'Structured, revisionable news story displayed by a News listing component.',
+    ])->save();
+  }
 }
 
 function site_content_install_workflow(): void {
@@ -122,7 +373,7 @@ function site_content_install_workflow(): void {
         ],
         'entity_types' => [
           'node' => ['fnb_page'],
-          'block_content' => ['site_component', 'site_youtube'],
+          'block_content' => ['site_component', 'site_youtube', 'site_news_item'],
         ],
         'default_moderation_state' => 'draft',
       ],
@@ -132,7 +383,7 @@ function site_content_install_workflow(): void {
     $settings = $workflow->getTypePlugin()->getConfiguration();
     $entity_types = $settings['entity_types'] ?? [];
     $entity_types['node'] = array_values(array_unique(array_merge($entity_types['node'] ?? [], ['fnb_page'])));
-    $entity_types['block_content'] = array_values(array_unique(array_merge($entity_types['block_content'] ?? [], ['site_component', 'site_youtube'])));
+    $entity_types['block_content'] = array_values(array_unique(array_merge($entity_types['block_content'] ?? [], ['site_component', 'site_youtube', 'site_news_item'])));
     $settings['entity_types'] = $entity_types;
     $workflow->getTypePlugin()->setConfiguration($settings);
   }
@@ -143,18 +394,13 @@ function site_content_install_workflow(): void {
 function site_content_install_fields(): void {
   site_content_add_field('block_content', 'site_component', 'field_sc_layout', 'list_string', 'Layout', [
     'default' => 'Default content',
-    'section' => 'Section',
-    'cards' => 'Card collection',
-    'profile' => 'Profile or quote',
-    'media' => 'Media',
-    'callout' => 'Call to action',
-    'media_text' => 'Media left, text right',
     'grid' => 'Responsive component grid',
     'service_grid' => 'Services component grid',
     'service_card' => 'Service card',
     'campaign_card' => 'Campaign card with video',
     'container' => 'Parent content block',
     'radio_player' => 'Live radio player',
+    'news_listing' => 'News listing',
   ], 1);
   site_content_add_field('block_content', 'site_component', 'field_sc_content', 'text_long', 'Rich text content', NULL, 1, TRUE);
   site_content_add_field('block_content', 'site_component', 'field_sc_width', 'list_string', 'Grid width', [
@@ -166,7 +412,7 @@ function site_content_install_fields(): void {
   site_content_add_field('block_content', 'site_component', 'field_sc_items', 'entity_reference', 'Nested components', [
     'target_type' => 'block_content',
     'handler' => 'default:block_content',
-    'handler_settings' => ['target_bundles' => ['site_component' => 'site_component', 'site_youtube' => 'site_youtube'], 'sort' => ['field' => 'info', 'direction' => 'ASC'], 'auto_create' => FALSE],
+    'handler_settings' => ['target_bundles' => ['site_component' => 'site_component', 'site_youtube' => 'site_youtube', 'site_news_item' => 'site_news_item'], 'sort' => ['field' => 'info', 'direction' => 'ASC'], 'auto_create' => FALSE],
   ], FieldStorageConfig::CARDINALITY_UNLIMITED);
   site_content_add_field('block_content', 'site_component', 'field_sc_background', 'image', 'Background image', [
     'uri_scheme' => 'public',
@@ -209,9 +455,9 @@ function site_content_install_fields(): void {
     'handler_settings' => ['target_bundles' => ['site_component' => 'site_component'], 'sort' => ['field' => 'info', 'direction' => 'ASC'], 'auto_create' => FALSE],
   ], FieldStorageConfig::CARDINALITY_UNLIMITED);
   $nested_field = FieldConfig::loadByName('block_content', 'site_component', 'field_sc_items');
-  if ($nested_field) $nested_field->setDescription('Ordered child list for intentional groups such as service rows and video galleries. Most YouTube blocks can hold their own side text and background, so they can be added directly to a page.')->save();
+  if ($nested_field) $nested_field->setDescription('Ordered child list for intentional groups such as service rows, video galleries, and News listings. Add News item blocks to a News listing component here.')->save();
   if ($nested_field) {
-    $nested_field->setSetting('handler_settings', ['target_bundles' => ['site_component' => 'site_component', 'site_youtube' => 'site_youtube'], 'sort' => ['field' => 'info', 'direction' => 'ASC'], 'auto_create' => FALSE]);
+    $nested_field->setSetting('handler_settings', ['target_bundles' => ['site_component' => 'site_component', 'site_youtube' => 'site_youtube', 'site_news_item' => 'site_news_item'], 'sort' => ['field' => 'info', 'direction' => 'ASC'], 'auto_create' => FALSE]);
     $nested_field->save();
   }
   $width_field = FieldConfig::loadByName('block_content', 'site_component', 'field_sc_width');
@@ -226,7 +472,7 @@ function site_content_install_fields(): void {
   $component_form->setComponent('field_sc_background', ['type' => 'image_image', 'weight' => 1, 'settings' => ['progress_indicator' => 'throbber', 'preview_image_style' => 'thumbnail']]);
   $component_form->setComponent('field_sc_width', ['type' => 'options_select', 'weight' => 2]);
   $component_form->setComponent('field_sc_content', ['type' => 'text_textarea', 'weight' => 3, 'settings' => ['rows' => 20, 'placeholder' => '']]);
-  $component_form->setComponent('field_sc_items', ['type' => 'entity_reference_autocomplete', 'weight' => 4, 'settings' => ['match_operator' => 'CONTAINS', 'match_limit' => 10, 'size' => 60, 'placeholder' => 'Append text or YouTube components in display order']]);
+  $component_form->setComponent('field_sc_items', ['type' => 'entity_reference_autocomplete', 'weight' => 4, 'settings' => ['match_operator' => 'CONTAINS', 'match_limit' => 10, 'size' => 60, 'placeholder' => 'Add nested components or News items']]);
   $component_form->save();
 
   $youtube_form = \Drupal\Core\Entity\Entity\EntityFormDisplay::load('block_content.site_youtube.default') ?: \Drupal\Core\Entity\Entity\EntityFormDisplay::create(['targetEntityType' => 'block_content', 'bundle' => 'site_youtube', 'mode' => 'default', 'status' => TRUE]);
@@ -302,7 +548,7 @@ function site_content_install_role(): void {
     'access content',
     'access block library',
     'create fnb_page content', 'edit any fnb_page content',
-    'create fnb_news content', 'edit any fnb_news content', 'delete any fnb_news content',
+    'create site_news_item block content', 'edit any site_news_item block content', 'delete any site_news_item block content',
     'create site_component block content', 'edit any site_component block content', 'delete any site_component block content',
     'create site_youtube block content', 'edit any site_youtube block content', 'delete any site_youtube block content',
     'preview site drafts', 'use site_editorial transition create_new_draft', 'use site_editorial transition publish',

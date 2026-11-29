@@ -19,11 +19,6 @@ reference_edit:
     - core/once
     - core/jquery
 
-draft_preview:
-  css:
-    theme:
-      css/draft-preview.css: {}
-
 editor_columns:
   css:
     theme:

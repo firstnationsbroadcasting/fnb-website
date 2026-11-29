@@ -20,3 +20,5 @@ The `background-*.webp` files are locally optimized copies of public section bac
 | `background-contact.webp` | Contact |
 
 The images are self-hosted in the Drupal theme; runtime pages do not request these image files from the source domain.
+
+`fnr-logo.webp` is the First Nations Radio Eagle logo from the public header at https://www.firstnationsradio.org/ (retrieved 28 November 2026).

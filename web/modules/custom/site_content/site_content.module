@@ -126,12 +126,17 @@ function site_content_form_alter(array &$form, \Drupal\Core\Form\FormStateInterf
   if (!$form_object || !method_exists($form_object, 'getEntity')) return;
   $entity = $form_object->getEntity();
   $is_page = $entity instanceof \Drupal\node\NodeInterface && $entity->bundle() === 'fnb_page';
-  $is_component = $entity instanceof BlockContentInterface && in_array($entity->bundle(), ['site_component', 'site_youtube', 'site_photo', 'site_footer'], TRUE);
+  $is_component = $entity instanceof BlockContentInterface && in_array($entity->bundle(), ['site_component', 'site_youtube', 'site_photo', 'site_footer', 'site_news_item'], TRUE);
   if (($is_page || $is_component) && isset($form['revision_information'], $form['actions'])) {
     // Render revision details directly in the sidebar, outside the vertical tabs.
     unset($form['revision_information']['#group']);
     $form['#after_build'][] = 'site_content_editor_columns';
     $form['#attached']['library'][] = 'site_content/editor_columns';
+  }
+  if ($is_page && isset($form['moderation_state'])) {
+    // Keep the page's Published/Draft selector with its editing fields.
+    $form['moderation_state']['#weight'] = -100;
+    $form['moderation_state']['#attributes']['class'][] = 'sc-editor-moderation-state';
   }
   $background_field = $is_page ? 'field_layout_background' : 'field_sc_background';
   if (isset($form[$background_field], $form['field_bg_transparency'])) {
@@ -140,11 +145,12 @@ function site_content_form_alter(array &$form, \Drupal\Core\Form\FormStateInterf
     $form[$background_field]['field_bg_transparency'] = $form['field_bg_transparency'];
     unset($form['field_bg_transparency']);
   }
-  if (!$entity instanceof BlockContentInterface || !in_array($entity->bundle(), ['site_component', 'site_youtube', 'site_photo'], TRUE)) return;
+  if (!$entity instanceof BlockContentInterface || !in_array($entity->bundle(), ['site_component', 'site_youtube', 'site_photo', 'site_news_item'], TRUE)) return;
+  if ($entity->bundle() === 'site_news_item' && isset($form['field_news_date'], $form['field_news_expiration'])) {
+    $form['field_news_date']['#prefix'] = '<div class="news-date-fields">' . ($form['field_news_date']['#prefix'] ?? '');
+    $form['field_news_expiration']['#suffix'] = ($form['field_news_expiration']['#suffix'] ?? '') . '</div>';
+  }
   if (isset($form['field_photo_action']['widget'], $form['field_photo_link'])) {
-    if ($entity->field_photo_action->isEmpty()) {
-      $form['field_photo_action']['widget']['#default_value'] = $entity->field_photo_zoom->value ? 'zoom' : 'none';
-    }
     $link_selected = [':input[name="field_photo_action"]' => ['value' => 'link']];
     $form['field_photo_link']['#states']['visible'] = $link_selected;
     $form['field_photo_link']['widget'][0]['uri']['#states']['required'] = $link_selected;
@@ -155,11 +161,13 @@ function site_content_form_alter(array &$form, \Drupal\Core\Form\FormStateInterf
       $form[$name]['#states']['visible'][':input[name="field_sc_layout"]'] = ['value' => 'radio_player'];
     }
   }
-  $header = $entity->id() && $entity->id() == \Drupal::state()->get('site_content.header_id');
+  $header_ids = \Drupal::state()->get('site_content.header_ids', []);
+  $header_ids[] = \Drupal::state()->get('site_content.header_id');
+  $header = $entity->id() && in_array((string) $entity->id(), array_map('strval', array_filter($header_ids)), TRUE);
   foreach ($header ? ['field_sc_content', 'field_sc_layout', 'field_sc_width', 'field_sc_background', 'field_bg_transparency', 'field_sc_items', 'body'] : ['field_header_logo', 'field_header_url', 'field_header_menu'] as $hidden) {
     if (isset($form[$hidden])) $form[$hidden]['#access'] = FALSE;
   }
-  if (isset($form['actions']['delete'])) $form['actions']['delete']['#access'] = FALSE;
+  if (isset($form['actions']['delete']) && $entity->bundle() !== 'site_news_item') $form['actions']['delete']['#access'] = FALSE;
   $fields = $entity->bundle() === 'site_youtube' ? ['field_yt_side_text', 'field_yt_above', 'field_yt_below'] : ['field_sc_content'];
   foreach ($fields as $field_name) {
     if (!$entity->hasField($field_name) || !$entity->get($field_name)->isEmpty()) continue;
@@ -179,13 +187,19 @@ function site_content_validate_picture_action(array &$form, \Drupal\Core\Form\Fo
 
 /** Select the editorial layout after the admin theme has altered the form. */
 function site_content_editor_columns(array $form, \Drupal\Core\Form\FormStateInterface $form_state): array {
+  if (isset($form['revision_information']['moderation_state']) && !isset($form['moderation_state'])) {
+    $form['moderation_state'] = $form['revision_information']['moderation_state'];
+    unset($form['revision_information']['moderation_state']);
+    $form['moderation_state']['#weight'] = -100;
+    $form['moderation_state']['#attributes']['class'][] = 'sc-editor-moderation-state';
+  }
   $form['#theme'] = 'site_content_editor_form';
   return $form;
 }
 
 function site_content_field_widget_single_element_moderation_state_default_form_alter(array &$element, \Drupal\Core\Form\FormStateInterface $form_state, array $context): void {
   $entity = $context['items']->getEntity();
-  if (!in_array($entity->bundle(), ['fnb_page', 'site_component', 'site_youtube', 'site_footer'], TRUE)) return;
+  if (!in_array($entity->bundle(), ['fnb_page', 'site_component', 'site_youtube', 'site_footer', 'site_news_item'], TRUE)) return;
   if (isset($element['state']['#options']['draft'])) {
     $element['state']['#default_value'] = 'draft';
     $element['state']['#title'] = t('Save as');
@@ -211,7 +225,7 @@ function site_content_theme($existing, $type, $theme, $path): array {
     'site_footer_details' => ['variables' => ['email' => '', 'phone' => '', 'phone_uri' => '', 'address' => '', 'social' => [], 'links' => []]],
     'site_photo' => ['variables'=>['photo'=>[], 'copy'=>[], 'position'=>'left','size'=>100,'zoom'=>FALSE,'link_url'=>NULL]],
     'site_content_component' => [
-      'variables' => ['content' => [], 'after_content' => [], 'side_content' => [], 'text_position' => 'left', 'components' => [], 'layout' => 'default', 'width' => '100', 'youtube_url' => NULL, 'background_url' => NULL, 'background_transparency' => 84, 'label' => '', 'edit_url' => NULL, 'chrome' => NULL, 'copyright' => '', 'logged_in' => FALSE],
+      'variables' => ['content' => [], 'after_content' => [], 'side_content' => [], 'text_position' => 'left', 'components' => [], 'layout' => 'default', 'width' => '100', 'youtube_url' => NULL, 'background_url' => NULL, 'background_transparency' => 84, 'label' => '', 'edit_url' => NULL, 'chrome' => NULL, 'copyright' => '', 'logged_in' => FALSE, 'site_id' => 'fnb'],
       'template' => 'site-content-component',
       'path' => \Drupal::service('extension.list.module')->getPath('site_content') . '/templates',
     ],
@@ -242,10 +256,6 @@ function site_content_preprocess_page(array &$variables): void {
   }
   $variables['site_content_header'] = \Drupal\site_content\ComponentRenderer::shared('header');
   $variables['site_content_footer'] = \Drupal\site_content\ComponentRenderer::shared('footer');
-  $variables['site_content_editor_controls'] = \Drupal\site_content\DraftPreview::controls();
-  if ($route->getRouteName() === 'fnb_site.news' || \Drupal::request()->getPathInfo() === '/news') {
-    $variables['fnb_news_listing'] = (new \Drupal\fnb_site\Controller\NewsController())->listing(\Drupal::request());
-  }
 }
 
 /** Implements hook_preprocess_node(). */

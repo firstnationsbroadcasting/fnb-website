@@ -17,15 +17,19 @@ site_content.publish_download:
     id: '[a-f0-9]{32}'
   options:
     no_cache: true
-site_content.preview_mode:
-  path: '/admin/content/site/preview/{mode}'
+site_content.page_preview_mode:
+  path: '/node/{node}/preview/{mode}'
   defaults:
-    _controller: '\Drupal\site_content\Controller\PreviewMode::switchMode'
+    _controller: '\Drupal\site_content\Controller\PreviewMode::switchPageMode'
   requirements:
     _permission: 'preview site drafts'
+    _custom_access: '\Drupal\site_content\Controller\PreviewMode::accessPage'
     mode: 'draft|live'
   options:
     no_cache: TRUE
+    parameters:
+      node:
+        type: entity:node
 site_content.publish_page:
   path: '/node/{node}/publish-components/{langcode}'
   defaults:
@@ -33,6 +37,19 @@ site_content.publish_page:
     _title: 'Publish page and its components'
   requirements:
     _custom_access: '\Drupal\site_content\Form\PublishPageForm::access'
+  options:
+    _admin_route: true
+    no_cache: true
+    parameters:
+      node:
+        type: entity:node
+site_content.publish_page_current:
+  path: '/node/{node}/publish-components'
+  defaults:
+    _form: '\Drupal\site_content\Form\PublishPageForm'
+    _title: 'Publish page and its components'
+  requirements:
+    _custom_access: '\Drupal\site_content\Form\PublishPageForm::accessCurrentLanguage'
   options:
     _admin_route: true
     no_cache: true

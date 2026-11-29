@@ -1,10 +1,27 @@
 <?php
 
+use Drupal\node\Entity\Node;
+use Drupal\node\Entity\NodeType;
+use Drupal\path_alias\Entity\PathAlias;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\workflows\Entity\Workflow;
+
 function fnb_site_theme(): array {
   return [
     'fnb_news_listing' => [
-      'variables' => ['items' => [], 'query' => '', 'sidebar' => [], 'edit_url' => NULL],
+      'variables' => ['items' => [], 'query' => '', 'sidebar' => [], 'edit_url' => NULL, 'add_url' => NULL, 'delete_expired_url' => NULL, 'site_timezone' => 'UTC', 'show_heading' => TRUE],
       'template' => 'news-listing',
+      'path' => \Drupal::service('extension.list.module')->getPath('fnb_site') . '/templates',
+    ],
+    'fnb_site_selector' => [
+      'variables' => ['sites' => []],
+      'template' => 'site-selector',
+      'path' => \Drupal::service('extension.list.module')->getPath('fnb_site') . '/templates',
+    ],
+    'fnb_site_landing' => [
+      'variables' => ['content' => []],
+      'template' => 'site-landing',
       'path' => \Drupal::service('extension.list.module')->getPath('fnb_site') . '/templates',
     ],
     'fnb_live_player' => [
@@ -27,14 +44,168 @@ function fnb_site_install_news_menu_link(): void {
   $header->save();
 }
 
-/** Keep the standard node delete action available for News item editors. */
-function fnb_site_form_node_fnb_news_edit_form_alter(array &$form): void {
-  if (isset($form['actions']['delete'])) $form['actions']['delete']['#access'] = TRUE;
-}
-
 /** Keep the Drupal login form visually consistent with the public site. */
 function fnb_site_form_user_login_form_alter(array &$form): void {
   $form['#attributes']['class'][] = 'fnb-login-form';
+}
+
+/** Show the local site chooser at the unprefixed home page. */
+function fnb_site_preprocess_page(array &$variables): void {
+  $request = \Drupal::request();
+  if ($request->getPathInfo() === '/' && !\Drupal::service('fnb_site.context')->currentId()) {
+    $variables['fnb_site_selector'] = (new \Drupal\fnb_site\Controller\SiteSelectorController())->selector();
+  }
+  $site_context = \Drupal::service('fnb_site.context');
+  $unprefixed = $site_context->unprefixPath(parse_url((string) $request->server->get('REQUEST_URI'), PHP_URL_PATH) ?: $request->getPathInfo());
+  $site_id = $site_context->currentId();
+  if (in_array($site_id, ['fnr', 'darwinfm'], TRUE) && $unprefixed === '/') {
+    $page_id = \Drupal::state()->get('fnb_site.site_page_ids.' . $site_id);
+    $page = $page_id ? \Drupal\node\Entity\Node::load($page_id) : NULL;
+    if ($page) {
+      // Use the normal node renderer so title, layout, edit controls and cache
+      // metadata stay identical to an ordinary editable FNB page.
+      $variables['page']['content'] = \Drupal::entityTypeManager()->getViewBuilder('node')->view($page);
+    }
+  }
+}
+
+/** Create empty site shells, or intentionally reset only FNR/Darwin FM content. */
+function fnb_site_initialize_editorial_sites(bool $reset = FALSE): void {
+  $state = \Drupal::state();
+  $node_storage = \Drupal::entityTypeManager()->getStorage('node');
+  $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
+  $header_ids = $state->get('site_content.header_ids', []);
+  $footer_ids = $state->get('site_content.footer_ids', []);
+  $sites = [
+    'fnr' => ['label' => 'First Nations Radio', 'copyright' => 'First Nations Radio'],
+    'darwinfm' => ['label' => 'Darwin FM', 'copyright' => 'Darwin FM'],
+  ];
+
+  foreach ($sites as $site_id => $site) {
+    $chrome_ids = [
+      'header' => (int) ($header_ids[$site_id] ?? 0),
+      'footer' => (int) ($footer_ids[$site_id] ?? 0),
+    ];
+
+    $site_nodes = [];
+    $node_bundles = ['fnb_page'];
+    if (\Drupal\node\Entity\NodeType::load('fnb_news')) $node_bundles[] = 'fnb_news';
+    foreach ($node_bundles as $bundle) {
+      foreach ($node_storage->loadByProperties(['type' => $bundle, 'field_site_id' => $site_id]) as $node) {
+        $site_nodes[$node->id()] = $node;
+      }
+    }
+    $home = NULL;
+    $home_id = $state->get('fnb_site.site_page_ids.' . $site_id);
+    if ($home_id) {
+      $state_page = $node_storage->load($home_id);
+      if ($state_page && $state_page->bundle() === 'fnb_page'
+        && (!$state_page->hasField('field_site_id') || $state_page->get('field_site_id')->isEmpty() || $state_page->get('field_site_id')->value === $site_id)) {
+        $home = $site_nodes[$home_id] = $state_page;
+      }
+    }
+    if (!$home) {
+      foreach ($site_nodes as $node) {
+        if ($node->bundle() === 'fnb_page') { $home = $node; break; }
+      }
+    }
+
+    if ($reset) {
+      $referenced_blocks = [];
+      $collect = static function ($block) use (&$collect, &$referenced_blocks): void {
+        if (!$block instanceof \Drupal\block_content\BlockContentInterface || isset($referenced_blocks[$block->id()])) return;
+        $referenced_blocks[$block->id()] = TRUE;
+        if ($block->hasField('field_sc_items')) {
+          foreach ($block->get('field_sc_items')->referencedEntities() as $child) $collect($child);
+        }
+      };
+      foreach ($site_nodes as $node) {
+        if (!$node->hasField('field_site_sections')) continue;
+        foreach ($node->get('field_site_sections')->referencedEntities() as $block) $collect($block);
+      }
+
+      foreach ($site_nodes as $node) {
+        if ($home && (string) $node->id() === (string) $home->id()) continue;
+        foreach (\Drupal::entityTypeManager()->getStorage('path_alias')->loadByProperties(['path' => '/node/' . $node->id()]) as $alias) $alias->delete();
+        $node->delete();
+      }
+
+      foreach ($block_storage->loadMultiple() as $block) {
+        $belongs_to_site = $block->hasField('field_site_id') && $block->get('field_site_id')->value === $site_id;
+        $unscoped_but_referenced = isset($referenced_blocks[$block->id()]) && (!$block->hasField('field_site_id') || $block->get('field_site_id')->isEmpty());
+        if (!$belongs_to_site && !$unscoped_but_referenced) continue;
+        if (in_array((int) $block->id(), $chrome_ids, TRUE)) continue;
+        $block->delete();
+      }
+    }
+
+    $header = $chrome_ids['header'] ? $block_storage->load($chrome_ids['header']) : NULL;
+    if (!$header || $header->bundle() !== 'site_component') {
+      $header = $block_storage->create([
+        'type' => 'site_component', 'info' => $site['label'] . ' header', 'langcode' => 'en',
+        'status' => 1, 'moderation_state' => 'published',
+      ]);
+    }
+    $header->set('field_site_id', $site_id)
+      ->set('field_sc_layout', 'container')
+      ->set('field_sc_content', ['value' => '', 'format' => 'fnb_editorial']);
+    if ($header->hasField('field_sc_items')) $header->set('field_sc_items', []);
+    if ($header->hasField('field_header_url')) $header->set('field_header_url', ['uri' => 'internal:/']);
+    if ($header->hasField('field_header_menu')) $header->set('field_header_menu', [['title' => 'Home', 'uri' => 'internal:/']]);
+
+    // Keep the logo already installed on FNR's header; only seed it if the
+    // block has no logo at all. Darwin FM starts without a borrowed logo.
+    if ($site_id === 'fnr' && $header->hasField('field_header_logo') && $header->get('field_header_logo')->isEmpty()) {
+      $source = DRUPAL_ROOT . '/themes/custom/fnb/assets/source/fnr-logo.webp';
+      if (is_file($source)) {
+        $directory = 'public://site-components';
+        \Drupal::service('file_system')->prepareDirectory($directory, \Drupal\Core\File\FileSystemInterface::CREATE_DIRECTORY | \Drupal\Core\File\FileSystemInterface::MODIFY_PERMISSIONS);
+        $file = \Drupal::service('file.repository')->writeData(file_get_contents($source), $directory . '/fnr-logo.webp', \Drupal\Core\File\FileExists::Replace);
+        $file->setPermanent();
+        $file->save();
+        $header->set('field_header_logo', ['target_id' => $file->id(), 'alt' => 'First Nations Radio']);
+      }
+    }
+    if ($header->id()) $header->setNewRevision(TRUE);
+    $header->save();
+    $chrome_ids['header'] = (int) $header->id();
+
+    $footer = $chrome_ids['footer'] ? $block_storage->load($chrome_ids['footer']) : NULL;
+    if (!$footer || $footer->bundle() !== 'site_footer') {
+      $footer = $block_storage->create([
+        'type' => 'site_footer', 'info' => $site['label'] . ' footer', 'langcode' => 'en',
+        'status' => 1, 'moderation_state' => 'published',
+      ]);
+    }
+    $footer->set('field_site_id', $site_id);
+    foreach (['field_footer_email', 'field_footer_phone', 'field_footer_address', 'field_footer_social', 'field_footer_links'] as $field_name) {
+      if ($footer->hasField($field_name)) $footer->set($field_name, []);
+    }
+    if ($footer->hasField('field_footer_copyright')) $footer->set('field_footer_copyright', $site['copyright'] . ' © ' . date('Y'));
+    if ($footer->id()) $footer->setNewRevision(TRUE);
+    $footer->save();
+    $chrome_ids['footer'] = (int) $footer->id();
+
+    if (!$home) {
+      $home = $node_storage->create([
+        'type' => 'fnb_page', 'title' => $site['label'], 'status' => 1,
+        'field_site_id' => $site_id, 'body' => ['value' => '', 'format' => 'fnb_editorial'],
+        'field_site_sections' => [], 'moderation_state' => 'published',
+      ]);
+    }
+    $home->set('title', $site['label'])->set('field_site_id', $site_id)
+      ->set('body', ['value' => '', 'format' => 'fnb_editorial'])
+      ->set('field_site_sections', [])->set('status', 1);
+    if ($home->hasField('field_layout_background')) $home->set('field_layout_background', []);
+    if ($home->hasField('moderation_state')) $home->set('moderation_state', 'published');
+    if ($home->id()) $home->setNewRevision(TRUE);
+    $home->save();
+    $state->set('fnb_site.site_page_ids.' . $site_id, $home->id());
+    $header_ids[$site_id] = $chrome_ids['header'];
+    $footer_ids[$site_id] = $chrome_ids['footer'];
+  }
+  $state->set('site_content.header_ids', $header_ids);
+  $state->set('site_content.footer_ids', $footer_ids);
 }
 
 
@@ -122,3 +293,231 @@ function fnb_site_stream_variables(string $group): array {
     'can_configure' => \Drupal::currentUser()->hasPermission('administer site configuration'),
   ];
 }
+
+/** Create an editable News page with its dynamic listing as a page component. */
+function fnb_site_ensure_news_page(): void {
+  $layout_storage = \Drupal\field\Entity\FieldStorageConfig::loadByName('block_content', 'field_sc_layout');
+  if (!$layout_storage) return;
+  $layout_values = $layout_storage->getSetting('allowed_values') ?: [];
+  if (!isset($layout_values['news_listing'])) {
+    $layout_values['news_listing'] = 'News listing';
+    $layout_storage->setSetting('allowed_values', $layout_values)->save();
+    \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+  }
+  $node_storage = \Drupal::entityTypeManager()->getStorage('node');
+  $matches = $node_storage->loadByProperties(['type' => 'fnb_page', 'title' => 'News']);
+  $page = $matches ? reset($matches) : NULL;
+  if (!$page) {
+    $page = Node::create([
+      'type' => 'fnb_page', 'title' => 'News', 'status' => 1,
+      'moderation_state' => 'published',
+      'body' => ['value' => '', 'format' => 'fnb_editorial'],
+    ]);
+    $page->save();
+  }
+
+  $listing = NULL;
+  if ($page->hasField('field_site_sections')) {
+    foreach ($page->get('field_site_sections')->referencedEntities() as $component) {
+      if ($component->bundle() === 'site_component' && $component->hasField('field_sc_layout') && $component->get('field_sc_layout')->value === 'news_listing') {
+        $listing = $component;
+        break;
+      }
+    }
+  }
+  if (!$listing) {
+    $listing = \Drupal\block_content\Entity\BlockContent::create([
+      'type' => 'site_component', 'info' => 'News listing', 'langcode' => $page->language()->getId(),
+      'status' => 1, 'moderation_state' => 'published', 'field_sc_layout' => 'news_listing',
+    ]);
+    $listing->save();
+    if ($page->hasField('field_site_sections')) {
+      $page->get('field_site_sections')->appendItem(['target_id' => $listing->id()]);
+      $page->setNewRevision(TRUE);
+      $page->save();
+    }
+  }
+  fnb_site_migrate_news_items($listing);
+  if ($listing->hasField('field_site_id') && $listing->get('field_site_id')->isEmpty()) {
+    $listing->set('field_site_id', 'fnb')->setNewRevision(TRUE)->save();
+  }
+
+  // A pre-existing News page may have been left unpublished while its alias
+  // was removed for the old controller route. Make the destination public
+  // without replacing its editorial fields.
+  if (!$page->isPublished() || ($page->hasField('moderation_state') && $page->get('moderation_state')->value !== 'published')) {
+    $page->set('status', 1);
+    if ($page->hasField('moderation_state')) $page->set('moderation_state', 'published');
+    $page->setNewRevision(TRUE);
+    $page->save();
+  }
+
+  $alias_storage = \Drupal::entityTypeManager()->getStorage('path_alias');
+  $page_path = '/node/' . $page->id();
+  $langcode = $page->language()->getId();
+  // The inbound site path processor strips /fnb before Drupal resolves aliases,
+  // so the stored alias is /news while visitors use /fnb/news.
+  $aliases = $alias_storage->loadByProperties(['alias' => '/news', 'langcode' => $langcode]);
+  if ($aliases) {
+    $alias = reset($aliases);
+    if ($alias->getPath() !== $page_path) $alias->setPath($page_path)->save();
+  }
+  else {
+    PathAlias::create(['path' => $page_path, 'alias' => '/news', 'langcode' => $langcode])->save();
+  }
+  foreach ($alias_storage->loadByProperties(['alias' => '/fnb/news', 'langcode' => $langcode]) as $bad_alias) $bad_alias->delete();
+}
+
+/** Copy legacy News nodes into revisionable blocks without deleting the originals. */
+function fnb_site_migrate_news_items(\Drupal\block_content\BlockContentInterface $listing): void {
+  $node_storage = \Drupal::entityTypeManager()->getStorage('node');
+  $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
+  $news_nodes = $node_storage->loadByProperties(['type' => 'fnb_news']);
+  $references = $listing->get('field_sc_items')->getValue();
+  $referenced_ids = array_map('strval', array_column($references, 'target_id'));
+  foreach ($news_nodes as $node) {
+    $existing = $block_storage->loadByProperties(['type' => 'site_news_item', 'field_legacy_news_id' => $node->id()]);
+    $news_item = $existing ? reset($existing) : NULL;
+    if (!$news_item) {
+      $news_date = $node->get('field_news_date')->value ?: date('Y-m-d', $node->getCreatedTime());
+      $news_item = \Drupal\block_content\Entity\BlockContent::create([
+        'type' => 'site_news_item', 'info' => $node->label(), 'langcode' => $node->language()->getId(),
+        'status' => $node->isPublished(), 'moderation_state' => $node->isPublished() ? 'published' : 'draft',
+        'field_legacy_news_id' => $node->id(),
+        'field_news_date' => ['value' => $news_date],
+        'field_news_body' => ['value' => $node->body->value, 'format' => $node->body->format ?: 'fnb_editorial'],
+        'field_news_youtube' => $node->get('field_news_youtube')->value,
+        'field_news_audio' => $node->get('field_news_audio')->getValue(),
+        'field_news_image' => $node->get('field_news_image')->getValue(),
+        'field_news_image_position' => $node->get('field_news_image_position')->value ?: 'center',
+        'field_news_youtube_position' => $node->get('field_news_youtube_position')->value ?: 'center',
+      ]);
+      if ($node->hasField('field_site_id') && !$node->get('field_site_id')->isEmpty()) $news_item->set('field_site_id', $node->get('field_site_id')->value);
+      $news_item->save();
+    }
+    if (!in_array((string) $news_item->id(), $referenced_ids, TRUE)) {
+      $references[] = ['target_id' => $news_item->id()];
+      $referenced_ids[] = $news_item->id();
+    }
+  }
+  if ($references !== $listing->get('field_sc_items')->getValue()) {
+    $listing->set('field_sc_items', $references);
+    $listing->setNewRevision(TRUE);
+    $listing->save();
+  }
+}
+
+/** Transfer legacy News revisions to News item blocks, then remove the old bundle. */
+function fnb_site_cleanup_legacy_news(): bool {
+  $type = NodeType::load('fnb_news');
+  if (!$type) {
+    fnb_site_remove_legacy_news_workflow_config();
+    return TRUE;
+  }
+  if (function_exists('site_content_install_news_item_schema')) site_content_install_news_item_schema();
+  fnb_site_ensure_news_page();
+  $node_storage = \Drupal::entityTypeManager()->getStorage('node');
+  $block_storage = \Drupal::entityTypeManager()->getStorage('block_content');
+  $news_nodes = $node_storage->loadByProperties(['type' => 'fnb_news']);
+  foreach ($news_nodes as $node) {
+    if (count($node->getTranslationLanguages()) > 1) {
+      \Drupal::logger('fnb_site')->warning('Kept the legacy News content type because News node @id has multiple translations that need a language-specific transfer.', ['@id' => $node->id()]);
+      return FALSE;
+    }
+    $matches = $block_storage->loadByProperties(['type' => 'site_news_item', 'field_legacy_news_id' => $node->id()]);
+    if (count($matches) !== 1) {
+      \Drupal::logger('fnb_site')->warning('Kept the legacy News content type because News node @id does not have exactly one matching News item block.', ['@id' => $node->id()]);
+      return FALSE;
+    }
+  }
+
+  $news_page = NULL;
+  $pages = $node_storage->loadByProperties(['type' => 'fnb_page', 'title' => 'News']);
+  if ($pages) $news_page = reset($pages);
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    foreach ($news_nodes as $node) {
+      $matches = $block_storage->loadByProperties(['type' => 'site_news_item', 'field_legacy_news_id' => $node->id()]);
+      $item = reset($matches);
+      $snapshot = [];
+      foreach (['info', 'status', 'moderation_state', 'field_news_date', 'field_news_expiration', 'field_news_body', 'field_news_youtube', 'field_news_audio', 'field_news_image', 'field_news_image_position', 'field_news_youtube_position', 'field_site_id', 'field_legacy_news_id'] as $field_name) {
+        if ($item->hasField($field_name)) $snapshot[$field_name] = $item->get($field_name)->getValue();
+      }
+      $revision_ids = array_keys($node_storage->getQuery()->allRevisions()->condition($node->getEntityType()->getKey('id'), $node->id())->accessCheck(FALSE)->execute());
+      sort($revision_ids, SORT_NUMERIC);
+      foreach ($revision_ids as $revision_id) {
+        $source = $node_storage->loadRevision($revision_id);
+        $item->setNewRevision(TRUE);
+        $item->set('info', $source->label());
+        $item->set('status', $source->isPublished());
+        if ($source->hasField('moderation_state')) $item->set('moderation_state', $source->get('moderation_state')->value ?: ($source->isPublished() ? 'published' : 'draft'));
+        $item->set('field_news_date', $source->hasField('field_news_date') ? $source->get('field_news_date')->getValue() : []);
+        $body = $source->hasField('body') ? $source->get('body')->first() : NULL;
+        $item->set('field_news_body', $body ? ['value' => $body->value, 'format' => $body->format ?: 'fnb_editorial'] : []);
+        foreach (['field_news_youtube', 'field_news_audio', 'field_news_image', 'field_news_image_position', 'field_news_youtube_position', 'field_site_id'] as $field_name) {
+          if ($item->hasField($field_name) && $source->hasField($field_name)) $item->set($field_name, $source->get($field_name)->getValue());
+        }
+        if ($item->hasField('field_news_expiration')) $item->set('field_news_expiration', []);
+        $item->set('field_legacy_news_id', $node->id());
+        $message = 'Transferred legacy News revision ' . $revision_id . ' from node ' . $node->id() . '.';
+        if (method_exists($item, 'setRevisionLogMessage')) $item->setRevisionLogMessage($message);
+        if (method_exists($item, 'setRevisionCreationTime')) $item->setRevisionCreationTime($source->getRevisionCreationTime());
+        if (method_exists($item, 'setRevisionUserId') && $source->getRevisionUserId()) $item->setRevisionUserId($source->getRevisionUserId());
+        $item->save();
+      }
+      // Retain any edits made to the block after the initial migration.
+      $item->setNewRevision(TRUE);
+      foreach ($snapshot as $field_name => $value) $item->set($field_name, $value);
+      if (method_exists($item, 'setRevisionLogMessage')) $item->setRevisionLogMessage('Preserved the current News item while transferring legacy revisions.');
+      $item->save();
+
+      if ($news_page) {
+        $aliases = \Drupal::entityTypeManager()->getStorage('path_alias')->loadByProperties(['path' => '/node/' . $node->id()]);
+        foreach ($aliases as $alias) {
+          if ($alias->getPath() !== '/node/' . $news_page->id()) $alias->setPath('/node/' . $news_page->id())->save();
+        }
+      }
+      $node->delete();
+    }
+
+    fnb_site_remove_legacy_news_workflow_config();
+    foreach (['node.fnb_news.default', 'node.fnb_news.teaser'] as $display_id) {
+      if ($display = \Drupal\Core\Entity\Entity\EntityViewDisplay::load($display_id)) $display->delete();
+    }
+    if ($form_display = \Drupal\Core\Entity\Entity\EntityFormDisplay::load('node.fnb_news.default')) $form_display->delete();
+    $field_names = [];
+    $field_config_storage = \Drupal::entityTypeManager()->getStorage('field_config');
+    foreach ($field_config_storage->loadByProperties(['entity_type' => 'node', 'bundle' => 'fnb_news']) as $field) {
+      $field_names[] = $field->getName();
+      $field->delete();
+    }
+    $type->delete();
+    foreach (array_unique($field_names) as $field_name) {
+      $storage = FieldStorageConfig::loadByName('node', $field_name);
+      if ($storage && !$field_config_storage->loadByProperties(['field_name' => $field_name])) $storage->delete();
+    }
+    \Drupal::service('entity_type.manager')->clearCachedDefinitions();
+  }
+  catch (\Throwable $exception) {
+    $transaction->rollBack();
+    throw $exception;
+  }
+  unset($transaction);
+  return TRUE;
+}
+
+/** Remove the retired News bundle from workflow and editor permissions. */
+function fnb_site_remove_legacy_news_workflow_config(): void {
+  $workflow = Workflow::load('site_editorial');
+  if ($workflow) {
+    $settings = $workflow->getTypePlugin()->getConfiguration();
+    $settings['entity_types']['node'] = array_values(array_diff($settings['entity_types']['node'] ?? [], ['fnb_news']));
+    $workflow->getTypePlugin()->setConfiguration($settings);
+    $workflow->save();
+  }
+  if ($role = \Drupal\user\Entity\Role::load('site_editor')) {
+    foreach (['create fnb_news content', 'edit any fnb_news content', 'delete any fnb_news content'] as $permission) $role->revokePermission($permission);
+    $role->save();
+  }
+}
+

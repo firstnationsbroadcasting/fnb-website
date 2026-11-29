@@ -33,6 +33,8 @@ In `config/static-publish.yml`:
 | `aws.*` | Region, bucket, prefix and CloudFront distribution ID |
 | `publish.enabled` | `true` to allow publishing to S3 |
 
+News expiration is evaluated during export and checked again by the News page JavaScript in the configured Drupal timezone. An already-open static page hides expired stories on its next check and excludes them from search. Republish to remove expired story markup from the generated HTML. Editor-only Add News and Delete Expired actions are not included in anonymous static output.
+
 No restart is normally needed. If a container still shows the old file (some
 editors replace the file when saving), restart both services:
 

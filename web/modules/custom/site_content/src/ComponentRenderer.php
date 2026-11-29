@@ -28,6 +28,7 @@ final class ComponentRenderer {
         $component = \Drupal::entityTypeManager()->getStorage('block_content')->load($item->target_id);
       }
       if ($component instanceof BlockContentInterface) {
+        if (!self::belongsToCurrentSite($component)) continue;
         $is_page_layout = $page_roots && str_ends_with($component->label(), ' — page layout') && $component->hasField('field_sc_layout') && $component->get('field_sc_layout')->value === 'container';
         $render = self::build($component, $ancestry, 0, NULL, $is_page_layout);
         if ($render) $build[] = $render;
@@ -39,11 +40,20 @@ final class ComponentRenderer {
   /** Builds one shared header or footer component from state-backed identity. */
   public static function shared(string $region): array {
     if (!in_array($region, ['header', 'footer'], TRUE)) return [];
-    $id = \Drupal::state()->get('site_content.' . $region . '_id');
+    $site_id = \Drupal::service('fnb_site.context')->currentId() ?: 'fnb';
+    $ids = \Drupal::state()->get('site_content.' . $region . '_ids', []);
+    $id = $ids[$site_id] ?? \Drupal::state()->get('site_content.' . $region . '_id');
     $component = $id ? \Drupal::entityTypeManager()->getStorage('block_content')->load($id) : NULL;
     if (!$component instanceof BlockContentInterface) return [];
     $ancestry = [];
     return self::build($component, $ancestry, 0, $region) ?: [];
+  }
+
+  private static function belongsToCurrentSite(BlockContentInterface $component): bool {
+    if ($component->hasField('field_sc_layout') && $component->get('field_sc_layout')->value === 'news_listing') return TRUE;
+    if (!$component->hasField('field_site_id') || $component->get('field_site_id')->isEmpty()) return TRUE;
+    $current = \Drupal::service('fnb_site.context')->currentId() ?: 'fnb';
+    return $component->get('field_site_id')->value === $current;
   }
 
   private static function build(BlockContentInterface $component, array &$ancestry, int $depth, ?string $chrome = NULL, bool $suppress_edit = FALSE): ?array {
@@ -58,12 +68,15 @@ final class ComponentRenderer {
 
     $children = [];
     if ($component->hasField('field_sc_items')) {
+      $news_listing = $component->hasField('field_sc_layout') && $component->get('field_sc_layout')->value === 'news_listing';
       foreach ($component->get('field_sc_items') as $item) {
         $child = $item->entity;
         if (!$child instanceof BlockContentInterface && $item->target_id) {
           $child = \Drupal::entityTypeManager()->getStorage('block_content')->load($item->target_id);
         }
         if ($child instanceof BlockContentInterface) {
+          if ($news_listing && $child->bundle() === 'site_news_item') continue;
+          if (!self::belongsToCurrentSite($child)) continue;
           $render = self::build($child, $ancestry, $depth + 1);
           if ($render) $children[] = $render;
         }
@@ -83,7 +96,7 @@ final class ComponentRenderer {
 
     if ($component->bundle() === 'site_photo' && ($photo = $component->field_photo_image->first()) && $photo->entity) {
       $size = $component->hasField('field_photo_size') ? $component->get('field_photo_size')->value : NULL;
-      $action = $component->field_photo_action->value ?? ($component->field_photo_zoom->value ? 'zoom' : 'none');
+      $action = $component->field_photo_action->value ?? 'none';
       $link = $component->field_photo_link->first();
       $content = ['#theme' => 'site_photo', '#size' => max(1, min(100, (int) ($size ?? 100))), '#photo' => ['#theme'=>'image', '#uri'=>$photo->entity->getFileUri(), '#alt'=>$photo->alt], '#copy'=>$content, '#position'=>$component->field_photo_position->value ?: 'left', '#zoom' => $action === 'zoom', '#link_url' => $action === 'link' && $link ? $link->getUrl() : NULL];
       CacheableMetadata::createFromObject($photo->entity)->applyTo($content);
@@ -140,6 +153,9 @@ final class ComponentRenderer {
     if ($layout === 'radio_player') {
       $content = fnb_site_live_player($component, $content);
     }
+    elseif ($layout === 'news_listing') {
+      $content = (new \Drupal\fnb_site\Controller\NewsController())->listing(\Drupal::request(), FALSE, $component);
+    }
     $width = $component->hasField('field_sc_width') && !$component->get('field_sc_width')->isEmpty() ? $component->get('field_sc_width')->value : '100';
     $edit_url = NULL;
     $update_access = $component->access('update', NULL, TRUE);
@@ -149,7 +165,7 @@ final class ComponentRenderer {
 
     $cache = CacheableMetadata::createFromObject($component);
     $cache->addCacheableDependency($view_access)->addCacheableDependency($update_access);
-    $cache->addCacheContexts(['user.permissions', 'languages:language_content']);
+    $cache->addCacheContexts(['user.permissions', 'languages:language_content', 'fnb_site']);
     if ($background_file) $cache->addCacheableDependency($background_file);
     if (DraftPreview::enabled()) $cache->setCacheMaxAge(0);
 
@@ -168,6 +184,7 @@ final class ComponentRenderer {
       '#label' => $chrome ? 'Edit site-wide ' . $chrome : 'Edit content block',
       '#edit_url' => $edit_url,
       '#chrome' => $chrome,
+      '#site_id' => \Drupal::service('fnb_site.context')->currentId() ?: 'fnb',
       '#copyright' => $chrome === 'footer' && $component->hasField('field_footer_copyright') ? $component->field_footer_copyright->value : '',
       '#logged_in' => \Drupal::currentUser()->isAuthenticated(),
       '#cache' => $cache->getCacheContexts() ? ['contexts' => $cache->getCacheContexts()] : [],

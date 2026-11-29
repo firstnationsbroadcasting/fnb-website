@@ -1,6 +1,12 @@
 <div class="news-page">
   <div class="news-page__intro">
-    <h1>News{% if edit_url %} <a class="sc-edit-pencil news-page__edit" href="{{ edit_url }}" aria-label="Edit News page">✎</a>{% endif %}</h1>
+    {% if show_heading %}<h1>News{% if edit_url %} <a class="sc-edit-pencil news-page__edit" href="{{ edit_url }}" aria-label="Edit News page">✎</a>{% endif %}</h1>{% endif %}
+    {% if add_url or delete_expired_url %}
+      <div class="news-page__actions">
+        {% if add_url %}<a class="button button--primary" href="{{ add_url }}">Add News</a>{% endif %}
+        {% if delete_expired_url %}<a class="button" href="{{ delete_expired_url }}">Delete Expired</a>{% endif %}
+      </div>
+    {% endif %}
     <div class="news-search" role="search">
       <label for="news-search">Search news</label>
       <div><input id="news-search" value="{{ query }}" type="search" placeholder="Search news" data-news-search /><button type="button" data-news-search-clear>Clear</button></div>
@@ -18,7 +24,7 @@
     {% if items %}
     <div class="news-list" aria-live="polite">
       {% for item in items %}
-        <article class="news-card" data-news-id="{{ item.id }}" data-news-search-text="{{ item.search_text }}">
+        <article class="news-card" data-news-id="{{ item.id }}" data-news-search-text="{{ item.search_text }}" data-news-expiration="{{ item.expiration }}" data-news-timezone="{{ site_timezone }}">
           <button class="news-card__link" type="button" data-news-open="{{ item.id }}"><span class="news-card__date">{{ item.date }}</span><span class="news-card__title">{{ item.heading }}</span></button>
         </article>
         <dialog class="news-dialog" data-news-dialog="{{ item.id }}" aria-labelledby="news-heading-{{ item.id }}">

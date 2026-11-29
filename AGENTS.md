@@ -83,7 +83,7 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 ## Conditional specifications
 
 ### If you change fields, bundles, layouts, roles, workflow or editor settings (`site_content`)
-1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8044`, so next is `8045`).
+1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8049`, so next is `8050`).
 2. **Also call it from `site_content_install()`**, which lists update functions explicitly. Otherwise fresh installs miss the change.
 3. Make it idempotent. Use `site_content_add_field()` for new fields.
 4. Preserve translations and revisions. Save content changes as new revisions, and use a transaction for multi-entity changes.
@@ -91,27 +91,31 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 6. Grant `site_editor` any new permission it needs.
 7. Rebuild, then run `updatedb`. Test on both an upgraded copy and a fresh install.
 
-Note: fresh install runs the base install steps, `install_header`, then `8021`–`8044`. It does **not** call `8001`–`8020`, so some homepage restructuring done there (for example `8014`) may be absent on a fresh install. Do not assume fresh and upgraded sites have identical content.
+Note: fresh install runs the base install steps, `install_header`, then `8021`–`8049`. It does **not** call `8001`–`8020`, so some homepage restructuring done there (for example `8014`) may be absent on a fresh install. Do not assume fresh and upgraded sites have identical content.
 
 ### If you add a component bundle
 Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the `site_editorial` workflow; `site_editor` permissions; the bundle lists in `site_content_form_alter()` and the moderation widget alter in `site_content.module`; `ComponentRenderer::build()`; and the templates and CSS. `site_content_update_8021` and `8034` are examples (not necessarily complete for every item).
 
 ### If you change `fnb_site.install`
-- `fnb_site_update_11001`–`11011`, `11015` and `11016` re-run `fnb_site_install()`, which **overwrites page `body` values**. Do not copy that pattern. Write a targeted update instead (next is `11024`).
+- `fnb_site_update_11001`–`11011`, `11015` and `11016` re-run `fnb_site_install()`, which **overwrites page `body` values**. Do not copy that pattern. Write a targeted update instead (next is `11040`).
 - `site_content` removes `body` from the page form and display. Visible content is in `field_site_sections`, so editing seed `body` HTML does not change an installed site.
 
 ### If you change rendering or markup
 - Rendering path: `site_content_preprocess_node/page()` → `ComponentRenderer` → `templates/site-content-component.html.twig`.
+- `/fnb/news` is an editable `fnb_page` in the FNB site (stored internally as the `/news` alias). Its `news_listing` component automatically discovers FNB `site_news_item` blocks; nested references may remain for editing but are not required to display a story. Preserve story migration from legacy `fnb_news` nodes.
+- The FNB component bundles, `field_sc_layout` options, renderer and Twig templates are shared by `/fnb`, `/fnr` and `/darwinfm`. Keep imported block content site-scoped with `field_site_id`; do not clone the layout definitions per site.
+- Update `8048` transfers legacy News revision content into `site_news_item`, removes `field_photo_zoom` after mapping it to `field_photo_action`, and replaces retired layout choices with `default`. If a legacy News node has translations that cannot be transferred safely, the old bundle is retained and logged rather than deleted.
 - Keep cache metadata: add tags, contexts and access dependencies for anything new you load.
 - Resolve entities through `DraftPreview::resolve()` so drafts and languages work.
 - Nesting is capped at depth 15 with cycle detection; keep both.
-- Header and footer are shared blocks found through state keys `site_content.header_id` and `footer_id`. `showreel_id` and `watch_live_id` identify special pages. Do not hard-code entity IDs.
+- Headers and footers are shared blocks found through `site_content.header_ids`/`footer_ids` by site, with `header_id`/`footer_id` as the FNB fallback. `fnb_site.site_page_ids.<site>` identifies the FNR and Darwin FM home pages. `showreel_id` and `watch_live_id` identify special pages. Do not hard-code entity IDs.
 - Component labels ending in ` — page layout` have special handling (no edit pencil).
 - Older update hooks match content by page title, label or text. Renaming content does not re-run them.
 
 ### If you change styles or front-end behaviour
 - Site CSS is `web/themes/custom/fnb/css/site.css`; many rules are minified on long lines, and later rules override earlier ones. Search the whole file for a selector before adding one.
 - Editor-only assets are in `site_content/css` and `js`, declared in `site_content.libraries.yml`.
+- FNB page titles render in the compact `.page-title-ribbon` below the shared header, aligned to the screen's left edge. The moderation-state widget belongs at the top of the left edit column. Draft preview, live view and publish-component actions belong in Drupal's node local-task tabs for FNB pages, not in a custom ribbon or edit form.
 - New rich-text elements or classes must be allowed in the `fnb_editorial` filter **and** CKEditor source editing settings, through an update hook.
 - YouTube videos use the `site_youtube` bundle with `youtube-nocookie.com` embeds. Do not paste iframes into rich text.
 - Check narrow screens. Breakpoints in use include 520, 560, 760 and 900px, plus container queries.

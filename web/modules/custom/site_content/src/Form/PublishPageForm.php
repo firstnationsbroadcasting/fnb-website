@@ -7,6 +7,7 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
 use Drupal\node\NodeInterface;
+use Drupal\site_content\Multilingual;
 use Drupal\site_content\PagePublisher;
 
 /** Explicit confirmation for the exact page/component revisions to publish. */
@@ -24,7 +25,12 @@ final class PublishPageForm extends ConfirmFormBase {
     return AccessResult::allowedIf(PagePublisher::canPublish($node, $account))->setCacheMaxAge(0);
   }
 
-  public function buildForm(array $form, FormStateInterface $form_state, ?NodeInterface $node = NULL, string $langcode = 'en') {
+  public static function accessCurrentLanguage(NodeInterface $node, AccountInterface $account) {
+    return self::access($node, Multilingual::language()->getId(), $account);
+  }
+
+  public function buildForm(array $form, FormStateInterface $form_state, ?NodeInterface $node = NULL, ?string $langcode = NULL) {
+    $langcode = $langcode ?: Multilingual::language()->getId();
     $this->node = $node; $this->langcode = $langcode;
     $form_state->set('publish_node_id', $node->id());
     $form_state->set('publish_langcode', $langcode);

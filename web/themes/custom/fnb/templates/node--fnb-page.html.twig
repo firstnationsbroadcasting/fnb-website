@@ -1,6 +1,6 @@
 <article{{ attributes.addClass('page-content') }}>
   {{ title_prefix }}
-  {% if label %}<h1{{ title_attributes }}>{{ label }}</h1>{% endif %}
+  {% if label %}<div class="page-title-ribbon"><h1{{ title_attributes }}>{{ label }}</h1></div>{% endif %}
   {{ title_suffix }}
   <div class="sc-page-sections{% if layout_background_url %} sc-page-sections--background{% endif %}"{% if layout_background_url %} style="--sc-background-fade: {{ background_transparency }}%; --sc-background-image: url('{{ layout_background_url|e('html_attr') }}')"{% endif %}>{{ site_content_sections }}</div>
 </article>

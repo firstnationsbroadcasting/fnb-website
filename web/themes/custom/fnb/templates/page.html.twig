@@ -1,12 +1,11 @@
 <a class="skip-link" href="#main">Skip to content</a>
 {{ site_content_header }}
-{{ site_content_editor_controls }}
 {% if showreel_page %}
   <main id="main" class="showreel-player">
     {{ showreel_player }}
     {% if showreel_edit_url %}{{ include('@site_content/site-edit-pencil.html.twig', {url: showreel_edit_url, label: 'Edit Showreel video'}) }}{% endif %}
   </main>
 {% else %}
-  <main id="main" class="site-main">{% if fnb_news_listing %}{{ fnb_news_listing }}{% else %}{{ page.content }}{% endif %}</main>
+  <main id="main" class="site-main">{% if fnb_site_selector %}{{ fnb_site_selector }}{% else %}{{ page.content }}{% endif %}</main>
 {% endif %}
 {{ site_content_footer }}

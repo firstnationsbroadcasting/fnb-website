@@ -1,5 +1,5 @@
 {% if chrome == 'header' %}
-  <header class="site-header">
+  <header class="site-header site-header--{{ site_id|default('fnb')|clean_class }}">
     <button class="menu-toggle" aria-expanded="false" aria-controls="main-nav">Menu</button>
     {{ content }}
     {% if components %}<div class="site-chrome__children">{{ components }}</div>{% endif %}

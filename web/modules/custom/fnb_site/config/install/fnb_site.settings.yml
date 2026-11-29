@@ -16,3 +16,13 @@ news_page:
   embed_url: ''
   audio_url: ''
   audio_items: []
+sites:
+  fnb:
+    label: First Nations Broadcasting
+    path: /fnb
+  fnr:
+    label: First Nations Radio
+    path: /fnr
+  darwinfm:
+    label: Darwin FM
+    path: /darwinfm

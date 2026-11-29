@@ -3,3 +3,22 @@ site_content.publish:
   route_name: site_content.publish
   base_route: system.admin_content
   weight: 20
+site_content.node_view_draft:
+  title: 'Draft preview'
+  route_name: site_content.page_preview_mode
+  base_route: entity.node.canonical
+  route_parameters:
+    mode: draft
+  weight: 20
+site_content.node_view_live:
+  title: 'View live version'
+  route_name: site_content.page_preview_mode
+  base_route: entity.node.canonical
+  route_parameters:
+    mode: live
+  weight: 21
+site_content.node_publish_components:
+  title: 'Publish page and its components'
+  route_name: site_content.publish_page_current
+  base_route: entity.node.canonical
+  weight: 22

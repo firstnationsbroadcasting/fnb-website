@@ -1,0 +1,19 @@
+services:
+  fnb_site.context:
+    class: Drupal\fnb_site\SiteContext
+    arguments: ['@request_stack', '@config.factory']
+  cache_context.fnb_site:
+    class: Drupal\fnb_site\CacheContext\SiteCacheContext
+    arguments: ['@fnb_site.context']
+    tags:
+      - { name: cache.context, key: fnb_site }
+  fnb_site.path_processor_inbound:
+    class: Drupal\fnb_site\PathProcessor\SitePathProcessorInbound
+    arguments: ['@fnb_site.context']
+    tags:
+      - { name: path_processor_inbound, priority: 300 }
+  fnb_site.path_processor_outbound:
+    class: Drupal\fnb_site\PathProcessor\SitePathProcessorOutbound
+    arguments: ['@fnb_site.context']
+    tags:
+      - { name: path_processor_outbound, priority: 300 }
