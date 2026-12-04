@@ -8,31 +8,3 @@ global:
 news:
   js:
     js/news.js: {}
-hls-radio:
-  css:
-    theme:
-      https://cdn.jsdelivr.net/npm/@larrakia/player@1/css/messagebox.css:
-        type: external
-  js:
-    https://cdn.jsdelivr.net/npm/hls.js@1:
-      type: external
-    https://cdn.jsdelivr.net/npm/@larrakia/player@1/js/fnb-common.js:
-      type: external
-    https://cdn.jsdelivr.net/npm/@larrakia/player@1/js/player-radio.js:
-      type: external
-    https://cdn.jsdelivr.net/npm/@larrakia/player@1/js/messagebox.js:
-      type: external
-hls-television:
-  css:
-    theme:
-      https://cdn.jsdelivr.net/npm/@larrakia/player@1/css/messagebox.css:
-        type: external
-  js:
-    https://cdn.jsdelivr.net/npm/hls.js@1:
-      type: external
-    https://cdn.jsdelivr.net/npm/@larrakia/player@1/js/fnb-common.js:
-      type: external
-    https://cdn.jsdelivr.net/npm/@larrakia/player@1/js/player-tv.js:
-      type: external
-    https://cdn.jsdelivr.net/npm/@larrakia/player@1/js/messagebox.js:
-      type: external

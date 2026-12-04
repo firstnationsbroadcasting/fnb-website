@@ -1,13 +1,3 @@
-embed:
-  css:
-    component:
-      css/embed.css: {}
-  js:
-    js/embed.js: {}
-  dependencies:
-    - core/drupal
-    - core/once
-
 reference_edit:
   css:
     component:

@@ -141,7 +141,6 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 - TV streams from `stream.aboriginalbroadcasting.org` are relayed same-origin through `/quickroll4/` in `docker/apache.conf`. Only channels `broadcast1`–`4` and `schedfeed1.cgi` pass. A new feed needs the proxy rule (and for streams, the rewrite regex in `fnb_site.module`) updated. This proxy does not exist on a static S3 host.
 - Player HTML and JavaScript are output raw. Keep those fields restricted to `administer site configuration` (`site_content_entity_field_access()`).
 - Scripts load from jsDelivr at floating versions (`@1`, `@1.19`), so upstream releases can change behaviour.
-- The `hls-radio` / `hls-television` libraries in `fnb.libraries.yml` appear unreferenced; scripts come from the block field.
 
 ### If you are asked to publish to S3 or debug a publish
 Follow `docs/DEPLOYMENT.md`. In short:
@@ -198,7 +197,6 @@ Found by reading the code; not reproduced in a running site. (The owner reported
 | Its `idle_publisher()` looks for `Drupal\trovio_content\...\PublishJobs`; the class is in `site_content` | The guard against interrupting a publish job never fires |
 | Archive names differ: `make-zip.py` writes `fnb-drupal-website.zip`; `make-zip.sh` help and `rebuild-site.py` use `trovio-drupal-website` / `fnb-drupal.zip` | `--archive` would not preserve the previous ZIP; instructions are wrong |
 | `scripts/backup` omits `install-site.sh`, `rebuild-site.sh`, `make-zip.sh` (and the image does not contain them) | Sites restored from `backup.sh` archives lack these tools |
-| `EmbedDocument.php`, `embed` library, `embed.js`, `embed.css` have no references | Apparently unused; confirm before building on them |
 | Publish job messages do not include the underlying AWS or HTTP error | Diagnosis needs the manual checks in `docs/DEPLOYMENT.md` |
 | Live TV and the programme guide depend on the Apache `/quickroll4/` proxy | They do not work on a plain S3 / CloudFront copy |
 
