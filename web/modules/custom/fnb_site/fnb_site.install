@@ -1165,6 +1165,109 @@ function fnb_site_update_11050(): void {
   unset($transaction);
 }
 
+/** Add the sections still missing from the FNR First Nations Radio page. */
+function fnb_site_update_11051(): void {
+  $state = \Drupal::state();
+  $nodes = \Drupal::entityTypeManager()->getStorage('node');
+  $blocks = \Drupal::entityTypeManager()->getStorage('block_content');
+  $page_id = $state->get('fnb_site.page_ids.fnr.first-nations-radio');
+  $page = $page_id ? $nodes->load($page_id) : NULL;
+  if (!$page || $page->bundle() !== 'fnb_page' || $page->get('field_site_id')->value !== 'fnr') {
+    throw new \RuntimeException('The FNR First Nations Radio page could not be resolved.');
+  }
+
+  // Allow audio players in rich text, used by the online safety recordings.
+  $format = \Drupal\filter\Entity\FilterFormat::load('fnb_editorial');
+  if ($format) {
+    $filter = $format->filters('filter_html')->getConfiguration();
+    if (!str_contains($filter['settings']['allowed_html'], '<audio')) {
+      $filter['settings']['allowed_html'] .= ' <audio class controls preload src>';
+      $format->setFilterConfig('filter_html', $filter)->save();
+    }
+  }
+  $editor = \Drupal\editor\Entity\Editor::load('fnb_editorial');
+  if ($editor) {
+    $settings = $editor->getSettings();
+    $tags = $settings['plugins']['ckeditor5_sourceEditing']['allowed_tags'] ?? [];
+    if (!in_array('<audio class controls preload src>', $tags, TRUE)) {
+      $tags[] = '<audio class controls preload src>';
+      $settings['plugins']['ckeditor5_sourceEditing']['allowed_tags'] = $tags;
+      $editor->setSettings($settings)->save();
+    }
+  }
+
+  $transaction = \Drupal::database()->startTransaction();
+  try {
+    $current = [];
+    foreach ($page->get('field_site_sections')->referencedEntities() as $component) {
+      $current[$component->label()] = (int) $component->id();
+    }
+    $create = static function (string $type, string $label, array $values) use ($blocks) {
+      $block = $blocks->create([
+        'type' => $type, 'info' => $label, 'langcode' => 'en', 'status' => 1,
+        'moderation_state' => 'published', 'field_site_id' => 'fnr',
+      ] + $values);
+      $block->save();
+      return (int) $block->id();
+    };
+    $text = static fn(string $markup) => [
+      'field_sc_layout' => 'default', 'field_sc_width' => '100',
+      'field_sc_content' => ['value' => $markup, 'format' => 'fnb_editorial'],
+    ];
+    $p = 'First Nations Radio — ';
+    $new = [
+      $p . 'news on Spotify' => ['site_component', $text('<section class="feature-section"><h2>Latest news now available on Spotify</h2><iframe src="https://open.spotify.com/embed/show/7DBRlEGLpcdUnF5aNJYxX7" title="First Nations Radio news on Spotify" width="100%" height="232" loading="lazy" allow="encrypted-media"></iframe></section>')],
+      $p . 'listen live stations' => ['site_component', $text('<section class="feature-section"><h2>Click on your favourite radio station to listen live</h2><p><a class="button" href="http://stream.radiolarrakia.org:8000/airradio">First Nations Radio National</a> <a class="button" href="http://stream.radiolarrakia.org:8000/firstnationsdigital">First Nations Radio Digital</a></p></section>')],
+      $p . 'Radio and Television Pro video' => ['site_youtube', [
+        'field_yt_url' => ['uri' => 'https://www.youtube.com/watch?v=a7_9svV_O_8'],
+        'field_yt_text_position' => 'center',
+        'field_yt_below' => ['value' => '<p><em>Radio and Television Pro</em></p>', 'format' => 'fnb_editorial'],
+      ]],
+      $p . 'voice and contact' => ['site_component', $text('<section class="feature-section"><h3>Providing a <em>‘voice’</em> for Larrakia and all Aboriginal and Torres Strait Islander peoples</h3><h2>Contact</h2><h3>➤ Location</h3><p>21 Cavenagh St, Darwin City NT 0800</p><h3>☎ Contact</h3><p><a href="mailto:voice@fnb.media">Voice@fnb.media</a><br><a href="tel:+61889437900">(08) 8943 7900</a></p><p><a class="button" href="/fnr/about">Learn more</a></p></section>')],
+      $p . 'sponsorship, supporters and disclaimer' => ['site_component', $text('<section class="feature-section"><h2>Sponsorship and Sales</h2><blockquote>“The voice of a Nation”</blockquote><p><a class="button" href="/fnr/sponsorship">Sponsorship</a></p><p>First Nations Radio is supported by the National Indigenous Australians Agency and Supply Nation.</p><p>Disclaimer: This web site may contain images and names of Aboriginal Torres Strait Islander people who may be deceased.</p></section>')],
+    ];
+    $ids = $current;
+    $added = [];
+    foreach ($new as $label => [$type, $values]) {
+      if (isset($current[$label])) continue;
+      $ids[$label] = $create($type, $label, $values);
+      $added[] = $label;
+    }
+
+    // Use the source wording for service cards that nobody has edited.
+    foreach (\Drupal\fnb_site\FnrSourceImport::services() as $title => $description) {
+      foreach ($blocks->loadByProperties(['type' => 'site_component', 'info' => $p . 'service: ' . $title, 'field_site_id' => 'fnr']) as $card) {
+        if (!\Drupal\fnb_site\FnrSourceImport::isUnedited($card)) continue;
+        $card->set('field_sc_content', ['value' => '<article class="channel-card"><h3>' . $title . '</h3>' . $description . '</article>', 'format' => 'fnb_editorial'])->setNewRevision(TRUE);
+        $card->setRevisionLogMessage('Matched the service wording to firstnationsradio.org.');
+        $card->save();
+      }
+    }
+    $learn_label = $p . 'learn more';
+    if (isset($current[$learn_label])) {
+      $learn = $blocks->load($current[$learn_label]);
+      if ($learn && \Drupal\fnb_site\FnrSourceImport::isUnedited($learn)) {
+        $learn->set('field_sc_content', ['value' => '<section class="feature-section"><p><a class="button" href="/fnr/about">Learn more</a></p></section>', 'format' => 'fnb_editorial'])->setNewRevision(TRUE);
+        $learn->setRevisionLogMessage('Removed text now shown in the voice and contact section.');
+        $learn->save();
+      }
+    }
+
+    if ($added) {
+      $order = \Drupal\fnb_site\FnrSourceImport::order(array_keys($current), $added);
+      $page->set('field_site_sections', array_map(static fn($label) => ['target_id' => $ids[$label]], $order))
+        ->set('moderation_state', 'published')->setNewRevision(TRUE);
+      $page->setRevisionLogMessage('Added missing sections from firstnationsradio.org/first-nations-radio.');
+      $page->save();
+    }
+  }
+  catch (\Throwable $error) {
+    $transaction->rollBack();
+    throw $error;
+  }
+  unset($transaction);
+}
+
 /** Return the scoped link to the existing dynamic Watch Live page. */
 function fnb_site_fnr_schedule_link_markup(): string {
   $page_id = \Drupal::state()->get('site_content.watch_live_id');

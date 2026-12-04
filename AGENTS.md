@@ -97,7 +97,7 @@ Note: fresh install runs the base install steps, `install_header`, then `8021`�
 Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the `site_editorial` workflow; `site_editor` permissions; the bundle lists in `site_content_form_alter()` and the moderation widget alter in `site_content.module`; `ComponentRenderer::build()`; and the templates and CSS. `site_content_update_8021` and `8034` are examples (not necessarily complete for every item).
 
 ### If you change `fnb_site.install`
-- `fnb_site_update_11001`–`11011`, `11015` and `11016` re-run `fnb_site_install()`, which **overwrites page `body` values**. Do not copy that pattern. Write a targeted update instead (next is `11051`).
+- `fnb_site_update_11001`–`11011`, `11015` and `11016` re-run `fnb_site_install()`, which **overwrites page `body` values**. Do not copy that pattern. Write a targeted update instead (next is `11052`).
 - `site_content` removes `body` from the page form and display. Visible content is in `field_site_sections`, so editing seed `body` HTML does not change an installed site.
 
 ### If you change rendering or markup
@@ -111,6 +111,7 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 - `fnb_site_update_11048` restores the FNB shared header only if its entity was deleted, using the theme logo and structured navigation; it updates the FNB state mapping without replacing FNR or DarwinFM headers.
 - `fnb_site_update_11049` points the FNR First Nations Radio header link to `/fnr/first-nations-radio` and refreshes the unchanged imported page from the public source using existing components. It skips the content replacement if the imported component list has editorial changes.
 - `fnb_site_update_11050` converts the FNR broadcaster profile to the shared photo-and-text component with the image on the left. `site_content_update_8051` adds site scoping to photo components.
+- `fnb_site_update_11051` adds missing source sections to the FNR radio page and allows `<audio>` in `fnb_editorial`. `scripts/import-fnr-source.php` fetches exact text and media from firstnationsradio.org (preview unless passed `apply`).
 - The `field_site_id` labels and FNR/Darwin FM chrome titles come from `fnb_site.settings:sites`; keep that config as the source for display names.
 - Update `8048` transfers legacy News revision content into `site_news_item`, removes `field_photo_zoom` after mapping it to `field_photo_action`, and replaces retired layout choices with `default`. If a legacy News node has translations that cannot be transferred safely, the old bundle is retained and logged rather than deleted.
 - Keep cache metadata: add tags, contexts and access dependencies for anything new you load.

@@ -69,6 +69,7 @@ function site_content_install(): void {
   fnb_site_update_11048();
   fnb_site_update_11049();
   fnb_site_update_11050();
+  fnb_site_update_11051();
   \Drupal::service('entity_type.manager')->clearCachedDefinitions();
 }
 
