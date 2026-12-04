@@ -5,8 +5,10 @@
     {{ subtitle }}
   </div>
   {% endif %}
-  {# messagebox.js expects this element even if the editor leaves it empty. #}
-  <div id="messageBox" class="live-player-advisory"{% if not advisory %} hidden{% endif %}>{{ advisory }}</div>
+  {# messagebox.js fades only the first #messageBox, so empty players must not claim the ID. #}
+  {% if advisory %}
+    <div id="messageBox" class="live-player-advisory">{{ advisory }}</div>
+  {% endif %}
   <div id="{{ service == 'television' ? 'video-wrapper' : 'playerContainer' }}" class="broadcast-player__container" aria-live="polite"></div>
   <div class="broadcast-player__buttons" role="group" {% if group_label %}aria-label="{{ group_label }}"{% endif %}>
     {% for player in players %}
