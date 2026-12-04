@@ -423,3 +423,16 @@ body:has(.site-main.site-palette--dark) .eyebrow{color:var(--site-eyebrow)}
 .site-header.site-palette--ocean,.site-footer.site-palette--ocean{--site-chrome-background:#12394b;--site-chrome-foreground:#fff;--site-chrome-link:#fff;--site-chrome-hover:#c5e9f4;--site-chrome-muted:#d5e4e9;--site-chrome-border:#68818b}
 .darwinfm-xstream-logo{display:block;width:min(34rem,80%);height:auto;margin:0 auto 2rem}.darwinfm-support-logo{display:block;width:min(20rem,70%);height:auto;margin:1rem auto}
 
+
+/* Space above and below page blocks. Change --block-space to tighten or loosen. */
+:root { --block-space: 1.25rem; }
+.sc-component__content > section,
+.sc-component__content > article,
+.sc-component__content .services-section { margin-block: var(--block-space); }
+.sc-component__content .services-section { padding-block: var(--block-space); }
+.broadcast-player { margin-block: var(--block-space); }
+.sc-component--has-background { padding-block: var(--block-space); }
+:is(.sc-page-sections, .sc-background-panel, .sc-component__children) > .sc-component[data-row-inset] {
+  margin-block: min(calc(var(--row-inset) / 8), var(--block-space));
+}
+.sc-component--has-background[data-row-inset] { padding-block: 0; }
