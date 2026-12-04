@@ -112,8 +112,8 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 - `fnb_site_update_11049` points the FNR First Nations Radio header link to `/fnr/first-nations-radio` and refreshes the unchanged imported page from the public source using existing components. It skips the content replacement if the imported component list has editorial changes.
 - `fnb_site_update_11050` converts the FNR broadcaster profile to the shared photo-and-text component with the image on the left. `site_content_update_8051` adds site scoping to photo components.
 - `fnb_site_update_11051` adds missing source sections to the FNR radio page and allows `<audio>` in `fnb_editorial`. `scripts/import-fnr-source.php` fetches exact text and media from firstnationsradio.org (preview unless passed `apply`).
-- `fnb_site_update_11052` points FNR header and footer About, Sponsorship and Contact links at the FNR nodes. `SiteAliasPathProcessor` resolves prefixed aliases such as `/fnr/about` before the site prefix is removed.
-- `fnb_site.services.yml` references `SitePathProcessorInbound`, `SitePathProcessorOutbound` and `SiteCacheContext` classes that are not in Git; they need to be committed.
+- `fnb_site_update_11052` points FNR header and footer About, Sponsorship and Contact links at the FNR nodes.
+- The outbound site path processor must stay below priority 300 so core applies path aliases before the site prefix is added. The inbound processor resolves the FNR and Darwin FM pages that share names with FNB pages.
 - The `field_site_id` labels and FNR/Darwin FM chrome titles come from `fnb_site.settings:sites`; keep that config as the source for display names.
 - Update `8048` transfers legacy News revision content into `site_news_item`, removes `field_photo_zoom` after mapping it to `field_photo_action`, and replaces retired layout choices with `default`. If a legacy News node has translations that cannot be transferred safely, the old bundle is retained and logged rather than deleted.
 - Keep cache metadata: add tags, contexts and access dependencies for anything new you load.
