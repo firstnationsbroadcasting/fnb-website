@@ -17,3 +17,9 @@ services:
     arguments: ['@fnb_site.context']
     tags:
       - { name: path_processor_outbound, priority: 300 }
+  # Runs before the site prefix is removed, so /fnr/about is not read as /about.
+  fnb_site.path_processor_site_alias:
+    class: Drupal\fnb_site\SiteAliasPathProcessor
+    arguments: ['@fnb_site.context', '@path_alias.manager']
+    tags:
+      - { name: path_processor_inbound, priority: 400 }

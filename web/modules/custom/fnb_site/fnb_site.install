@@ -1268,6 +1268,48 @@ function fnb_site_update_11051(): void {
   unset($transaction);
 }
 
+/** Point FNR header and footer links at FNR pages instead of FNB namesakes. */
+function fnb_site_update_11052(): void {
+  $state = \Drupal::state();
+  $nodes = \Drupal::entityTypeManager()->getStorage('node');
+  $blocks = \Drupal::entityTypeManager()->getStorage('block_content');
+  $targets = [];
+  foreach (['About' => 'about', 'Sponsorship' => 'sponsorship', 'Contact' => 'contact'] as $title => $slug) {
+    $id = $state->get('fnb_site.page_ids.fnr.' . $slug);
+    $page = $id ? $nodes->load($id) : NULL;
+    if (!$page || $page->bundle() !== 'fnb_page' || $page->get('field_site_id')->value !== 'fnr') {
+      \Drupal::logger('fnb_site')->warning('No FNR @title page was found; its menu links were not changed.', ['@title' => $title]);
+      continue;
+    }
+    $targets[strtolower($title)] = (int) $page->id();
+  }
+
+  foreach (['header' => 'field_header_menu', 'footer' => 'field_footer_links'] as $region => $field) {
+    $id = $state->get('site_content.' . $region . '_ids', [])['fnr'] ?? NULL;
+    $block = $id ? $blocks->load($id) : NULL;
+    if (!$block || !$block->hasField($field)) continue;
+    $items = $block->get($field)->getValue();
+    $changed = FALSE;
+    foreach ($items as &$item) {
+      $key = strtolower(trim((string) ($item['title'] ?? '')));
+      if (!isset($targets[$key])) continue;
+      $uri = (string) ($item['uri'] ?? '');
+      // Only repair links to this page name or to another site's node.
+      $linked = preg_match('~^(?:entity:node/|internal:/(?:fnr/)?node/)(\d+)$~', $uri, $m) ? $nodes->load($m[1]) : NULL;
+      $by_name = preg_match('~^internal:/(?:fnr/)?' . $key . '/?$~', $uri);
+      $other_site = $linked && $linked->hasField('field_site_id') && $linked->get('field_site_id')->value !== 'fnr';
+      if (!$by_name && !$other_site) continue;
+      $item['uri'] = 'entity:node/' . $targets[$key];
+      $changed = TRUE;
+    }
+    unset($item);
+    if (!$changed) continue;
+    $block->set($field, $items)->setNewRevision(TRUE);
+    $block->setRevisionLogMessage('Pointed About, Sponsorship and Contact links at the First Nations Radio pages.');
+    $block->save();
+  }
+}
+
 /** Return the scoped link to the existing dynamic Watch Live page. */
 function fnb_site_fnr_schedule_link_markup(): string {
   $page_id = \Drupal::state()->get('site_content.watch_live_id');
