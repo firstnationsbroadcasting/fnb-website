@@ -454,3 +454,18 @@ body:has(.site-main.site-palette--dark) .eyebrow{color:var(--site-eyebrow)}
   background: transparent;
   border-top: 0;
 }
+
+/* Add the class "bg-black" to a section in a block's text for a black block with white text. */
+.sc-component:has(.bg-black) {
+  background: #000;
+  color: #fff;
+  padding-inline: clamp(1.25rem, 5vw, 5rem);
+}
+.sc-component:has(.bg-black) :is(.bg-black, .broadcast-player) {
+  background: transparent;
+  border-top: 0;
+  color: #fff;
+}
+.sc-component:has(.bg-black) :is(h1, h2, h3, h4, p, li, .eyebrow, .lead) { color: #fff; }
+.sc-component:has(.bg-black) a:not(.button) { color: #f2cf7a; }
+.sc-component:has(.bg-black) .button { background: #cc3333; color: #fff; border-color: #cc3333; }
