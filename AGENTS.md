@@ -57,7 +57,7 @@ Always use `./scripts/compose` rather than bare `docker compose` (it supplies th
 
 ### Drush scripts
 
-`scripts/` is **not** inside the image, so `drush php:script scripts/NAME.php` finds nothing. Copy the script in, then run it from `/tmp`:
+`scripts/` is copied into the image (`Dockerfile`), so after `./start.sh --build` run `drush php:script scripts/NAME.php` from `/app`. If the image has not been rebuilt since the script was added, drush reports `Unable to find` the file; either rebuild or copy the script in and run it from `/tmp`:
 
 ```sh
 ./scripts/compose exec -T app sh -c 'cat > /tmp/NAME.php' < scripts/NAME.php

@@ -36,7 +36,7 @@ Pages, content blocks (components, pictures, videos), the site header and the si
 
 ## Maintenance scripts
 
-`scripts/audit-site.php` lists unused blocks and images without changing anything; `scripts/remove-unused-blocks.php` deletes blocks that nothing uses (preview by default, `-- apply` to delete; back up first). The `scripts/` folder is not in the container image, so copy a script in before running it; the commands are in [AGENTS.md](AGENTS.md#drush-scripts).
+`scripts/audit-site.php` lists unused blocks and images without changing anything; `scripts/remove-unused-blocks.php` deletes blocks that nothing uses (preview by default, `-- apply` to delete; back up first). The scripts are in the image after `./start.sh --build`; until then copy one in as described in [AGENTS.md](AGENTS.md#drush-scripts).
 
 ## Static delivery and deployment
 
