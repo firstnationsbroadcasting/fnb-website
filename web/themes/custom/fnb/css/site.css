@@ -436,3 +436,11 @@ body:has(.site-main.site-palette--dark) .eyebrow{color:var(--site-eyebrow)}
   margin-block: min(calc(var(--row-inset) / 8), var(--block-space));
 }
 .sc-component--has-background[data-row-inset] { padding-block: 0; }
+
+/* Title shown while a live stream plays (built by the player script). Change the size here. */
+:root { --player-title-size: 1.25rem; }
+.broadcast-player .p-title {
+  margin: 0 0 .25rem;
+  font: 700 var(--player-title-size)/1.3 'DM Sans', Arial, sans-serif;
+}
+.broadcast-player .p-subtitle { font-size: 1rem; }
