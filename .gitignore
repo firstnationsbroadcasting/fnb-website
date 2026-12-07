@@ -17,3 +17,5 @@
 /.gitattributes
 /fnb-drupal-website.zip
 /fnb-drupal-website.zip.sha256
+
+dist/

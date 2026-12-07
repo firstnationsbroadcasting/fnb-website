@@ -38,6 +38,10 @@ Pages, content blocks (components, pictures, videos), the site header and the si
 
 `scripts/audit-site.php` lists unused blocks and images without changing anything; `scripts/remove-unused-blocks.php` deletes blocks that nothing uses (preview by default, `-- apply` to delete; back up first). The scripts are in the image after `./start.sh --build`; until then copy one in as described in [AGENTS.md](AGENTS.md#drush-scripts).
 
+## Review copy for non-technical reviewers
+
+`review-kit/make-review-kit.sh` packages a backup and the site image into one zip. Reviewers install Docker Desktop, unzip, and double-click Start.bat (Windows) or Start.command (Mac). See [AGENTS.md](AGENTS.md) for how it is built.
+
 ## Static delivery and deployment
 
 The site can export its published pages as a static copy and publish it to S3, from `/admin/content/site/publish`. The committed `config/static-publish.yml` starts with publishing disabled and no bucket; **Export only** is still available. Credentials must be supplied through environment variables or task roles, never committed.

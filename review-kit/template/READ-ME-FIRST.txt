@@ -1,0 +1,28 @@
+FIRST NATIONS BROADCASTING - REVIEW COPY
+========================================
+
+This runs a private copy of the websites on your own computer so you can
+review and test them. Nothing here changes the live sites.
+
+ONE-TIME SETUP
+1. Install Docker Desktop (free): https://www.docker.com/products/docker-desktop/
+   Open it and wait until it says it is running.
+2. Unzip this folder somewhere you can find it (for example your Desktop).
+
+EACH TIME YOU WANT TO REVIEW
+- Windows: double-click Start.bat
+- Mac:     double-click Start.command
+  (If a Mac says it cannot open it: right-click the file, choose Open, then Open.)
+
+The first start takes several minutes. Your browser then opens the site.
+  Sites:  http://localhost:8080/fnb   /fnr   /darwinfm
+  Log in: http://localhost:8080/user/login   user: admin   password: review
+
+WHEN FINISHED
+- Double-click Stop.bat (Windows) or Stop.command (Mac).
+
+NOTES
+- You may edit and try things. Changes stay on your computer only and are
+  never sent back. To start again from scratch, ask the team for a new copy.
+- Live TV and radio need an internet connection.
+- This copy has no real user accounts or email addresses.
