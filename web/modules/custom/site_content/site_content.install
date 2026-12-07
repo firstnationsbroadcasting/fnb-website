@@ -60,6 +60,7 @@ function site_content_install(): void {
   site_content_update_8051();
   site_content_update_8052();
   site_content_update_8053();
+  site_content_update_8054();
   fnb_site_ensure_news_page();
   fnb_site_initialize_editorial_sites();
   fnb_site_install_darwinfm_content();
@@ -404,6 +405,19 @@ function site_content_update_8053(): void {
     ->setComponent('field_sc_tone', ['type' => 'options_select', 'weight' => 7])->save();
   \Drupal::service('entity_display.repository')->getViewDisplay('block_content', 'site_footer')
     ->removeComponent('field_sc_tone')->save();
+}
+
+/** Add the Background colour option to pages, picture blocks and video blocks. */
+function site_content_update_8054(): void {
+  $options = ['white' => 'White', 'black' => 'Black, with white text', 'cream' => 'Cream'];
+  $repo = \Drupal::service('entity_display.repository');
+  foreach ([['block_content', 'site_photo', 3], ['block_content', 'site_youtube', 7], ['node', 'fnb_page', 4]] as [$type, $bundle, $weight]) {
+    site_content_add_field($type, $bundle, 'field_sc_tone', 'list_string', 'Background colour', $options, 1);
+    FieldConfig::loadByName($type, $bundle, 'field_sc_tone')
+      ->setDescription($type === 'node' ? 'Colours the whole page behind its content. Leave empty to use the site colour scheme.' : 'Leave empty to keep the page background.')->save();
+    $repo->getFormDisplay($type, $bundle)->setComponent('field_sc_tone', ['type' => 'options_select', 'weight' => $weight])->save();
+    $repo->getViewDisplay($type, $bundle)->removeComponent('field_sc_tone')->save();
+  }
 }
 
 function site_content_install_schema(): void {

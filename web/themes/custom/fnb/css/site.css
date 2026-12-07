@@ -492,3 +492,10 @@ body:has(.site-main.site-palette--dark) .eyebrow{color:var(--site-eyebrow)}
 .site-header.site-tone--black, .site-footer.site-tone--black {
   --site-chrome-background:#000;--site-chrome-foreground:#fff;--site-chrome-link:#fff;--site-chrome-hover:#e2b855;--site-chrome-muted:#ddd;--site-chrome-border:#777;
 }
+
+/* Page-level "Background colour": colours the whole page area, and keeps blocks readable on it. */
+.site-main.site-main--tone-white { background: #fff; color: #111; }
+.site-main.site-main--tone-cream { background: var(--cream); color: #28241f; }
+.site-main.site-main--tone-black { background: #000; color: #fff; }
+.site-main--tone-black :is(h1, h2, h3, h4, p, li, .eyebrow, .lead) { color: #fff; }
+.site-main--tone-black a:not(.button) { color: #f2cf7a; }
