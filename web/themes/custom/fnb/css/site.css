@@ -499,3 +499,15 @@ body:has(.site-main.site-palette--dark) .eyebrow{color:var(--site-eyebrow)}
 .site-main.site-main--tone-black { background: #000; color: #fff; }
 .site-main--tone-black :is(h1, h2, h3, h4, p, li, .eyebrow, .lead) { color: #fff; }
 .site-main--tone-black a:not(.button) { color: #f2cf7a; }
+
+/* Strips around a coloured block follow its colour: the page title under the header takes the first block's
+   colour and the space above the footer takes the last block's. An explicit page Background colour wins. */
+.site-main:not([class*="site-main--tone-"]):has(.sc-page-sections > .sc-component:last-child.sc-component--tone-white) { background: #fff; }
+.site-main:not([class*="site-main--tone-"]) .page-content:has(.sc-page-sections > .sc-component:first-child.sc-component--tone-white) .page-title-ribbon { background: #fff; color: #111; padding: 1rem clamp(1.25rem, 5vw, 5rem) .2rem; }
+.site-main:not([class*="site-main--tone-"]) .page-content:has(.sc-page-sections > .sc-component:first-child.sc-component--tone-white) .page-title-ribbon h1 { margin: 0; }
+.site-main:not([class*="site-main--tone-"]):has(.sc-page-sections > .sc-component:last-child.sc-component--tone-cream) { background: var(--cream); }
+.site-main:not([class*="site-main--tone-"]) .page-content:has(.sc-page-sections > .sc-component:first-child.sc-component--tone-cream) .page-title-ribbon { background: var(--cream); color: #28241f; padding: 1rem clamp(1.25rem, 5vw, 5rem) .2rem; }
+.site-main:not([class*="site-main--tone-"]) .page-content:has(.sc-page-sections > .sc-component:first-child.sc-component--tone-cream) .page-title-ribbon h1 { margin: 0; }
+.site-main:not([class*="site-main--tone-"]):has(.sc-page-sections > .sc-component:last-child.sc-component--tone-black) { background: #000; }
+.site-main:not([class*="site-main--tone-"]) .page-content:has(.sc-page-sections > .sc-component:first-child.sc-component--tone-black) .page-title-ribbon { background: #000; color: #fff; padding: 1rem clamp(1.25rem, 5vw, 5rem) .2rem; }
+.site-main:not([class*="site-main--tone-"]) .page-content:has(.sc-page-sections > .sc-component:first-child.sc-component--tone-black) .page-title-ribbon h1 { margin: 0; }
