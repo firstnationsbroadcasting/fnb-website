@@ -254,6 +254,11 @@ function site_content_preprocess_page(array &$variables): void {
         ->addCacheableDependency($node)->applyTo($variables['showreel_player']);
     }
   }
+  if ($route->getRouteName() === 'entity.node.canonical' && $node instanceof \Drupal\node\NodeInterface && $node->bundle() === 'fnb_page' && $node->hasField('field_sc_tone')) {
+    $page_node = \Drupal\site_content\DraftPreview::resolve($node);
+    $variables['page_tone'] = (string) $page_node->get('field_sc_tone')->value;
+    $variables['#cache']['tags'] = array_merge($variables['#cache']['tags'] ?? [], $node->getCacheTags());
+  }
   $variables['site_content_header'] = \Drupal\site_content\ComponentRenderer::shared('header');
   $variables['site_content_footer'] = \Drupal\site_content\ComponentRenderer::shared('footer');
 }
