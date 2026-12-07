@@ -16,7 +16,7 @@
   {% if background_url %}
     <div class="sc-background-panel" style="--sc-background-fade: {{ background_transparency }}%; --sc-background-image: url('{{ background_url|e('html_attr') }}')">
   {% endif %}
-  <div class="sc-component sc-component--{{ layout|clean_class }} sc-component--width-{{ width|e('html_attr') }}{% if youtube_url and side_content %} sc-component--youtube-text-{{ text_position|clean_class }}{% endif %}{% if background_url %} sc-component--has-background{% endif %}">
+  <div class="sc-component sc-component--{{ layout|clean_class }} sc-component--width-{{ width|e('html_attr') }}{% if tone %} sc-component--tone-{{ tone|clean_class }}{% endif %}{% if youtube_url and side_content %} sc-component--youtube-text-{{ text_position|clean_class }}{% endif %}{% if background_url %} sc-component--has-background{% endif %}">
     {% if content %}<div class="sc-component__content">{{ content }}</div>{% endif %}
     {% if youtube_url %}
       {% if side_content %}

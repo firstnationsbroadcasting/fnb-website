@@ -469,3 +469,15 @@ body:has(.site-main.site-palette--dark) .eyebrow{color:var(--site-eyebrow)}
 .sc-component:has(.bg-black) :is(h1, h2, h3, h4, p, li, .eyebrow, .lead) { color: #fff; }
 .sc-component:has(.bg-black) a:not(.button) { color: #f2cf7a; }
 .sc-component:has(.bg-black) .button { background: #cc3333; color: #fff; border-color: #cc3333; }
+
+/* Background colour chosen on the block ("Background colour" field). */
+.sc-component--tone-white { background: #fff; padding-inline: clamp(1.25rem, 5vw, 5rem); }
+.sc-component--tone-cream { background: var(--cream); padding-inline: clamp(1.25rem, 5vw, 5rem); }
+.sc-component--tone-black { background: #000; color: #fff; padding-inline: clamp(1.25rem, 5vw, 5rem); }
+.sc-component--tone-black :is(h1, h2, h3, h4, p, li, .eyebrow, .lead, .broadcast-player) { color: #fff; }
+.sc-component--tone-black a:not(.button) { color: #f2cf7a; }
+.sc-component--tone-black .button { background: #cc3333; color: #fff; border-color: #cc3333; }
+.sc-component:is(.sc-component--tone-white, .sc-component--tone-cream, .sc-component--tone-black) .broadcast-player {
+  background: transparent;
+  border-top: 0;
+}

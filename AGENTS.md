@@ -83,7 +83,7 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 ## Conditional specifications
 
 ### If you change fields, bundles, layouts, roles, workflow or editor settings (`site_content`)
-1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8051`, so next is `8052`).
+1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8052`, so next is `8053`).
 2. **Also call it from `site_content_install()`**, which lists update functions explicitly. Otherwise fresh installs miss the change.
 3. Make it idempotent. Use `site_content_add_field()` for new fields.
 4. Preserve translations and revisions. Save content changes as new revisions, and use a transaction for multi-entity changes.
@@ -112,6 +112,7 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 - `fnb_site_update_11049` points the FNR First Nations Radio header link to `/fnr/first-nations-radio` and refreshes the unchanged imported page from the public source using existing components. It skips the content replacement if the imported component list has editorial changes.
 - `fnb_site_update_11050` converts the FNR broadcaster profile to the shared photo-and-text component with the image on the left. `site_content_update_8051` adds site scoping to photo components.
 - `fnb_site_update_11051` adds missing source sections to the FNR radio page and allows `<audio>` in `fnb_editorial`. `scripts/import-fnr-source.php` fetches exact text and media from firstnationsradio.org (preview unless passed `apply`).
+- `site_content_update_8052` adds the **Background colour** field (white, black, cream) to content blocks; the `bg-white` and `bg-black` classes in rich text also work.
 - `fnb_site_update_11052` points FNR header and footer About, Sponsorship and Contact links at the FNR nodes.
 - The outbound site path processor must stay below priority 300 so core applies path aliases before the site prefix is added. The inbound processor resolves the FNR and Darwin FM pages that share names with FNB pages.
 - The `field_site_id` labels and FNR/Darwin FM chrome titles come from `fnb_site.settings:sites`; keep that config as the source for display names.

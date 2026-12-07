@@ -179,6 +179,7 @@ final class ComponentRenderer {
       '#components' => $children,
       '#layout' => $layout,
       '#width' => $width,
+      '#tone' => $component->hasField('field_sc_tone') ? (string) $component->get('field_sc_tone')->value : '',
       '#youtube_url' => $youtube_url,
       '#background_url' => $background_url,
       '#background_transparency' => $background_url ? ($component->field_bg_transparency->value ?? 84) : 84,
