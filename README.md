@@ -8,7 +8,7 @@ Use Docker Compose with the project scripts. Run `./install-site.sh` once for a 
 
 Do not use `startup-site.sh` on an empty project: it is a replacement restore operation and replaces this project's containers and data after validation. `restore.sh` restores an existing verified archive into a new directory. Use `backup.sh` to create portable database, uploaded-file and source backups.
 
-Code is built into the Docker image. After changing or pulling code, run `./start.sh --build`, then `./scripts/compose exec -T app vendor/bin/drush updatedb -y` for any database updates. Back up first. Contributors and coding agents should read [AGENTS.md](AGENTS.md).
+Code is built into the Docker image. After changing or pulling code, run `./start.sh --build`, then `./scripts/compose exec -T app vendor/bin/drush updatedb -y` for any database updates (a harmless `config/sync does not exist` notice may appear). Back up first. Contributors and coding agents should read [AGENTS.md](AGENTS.md).
 
 ## Editorial model
 
@@ -29,6 +29,14 @@ The local multisite shell is available at `/fnb`, `/fnr`, and `/darwinfm`. The u
 First Nations Radio public content is imported by `fnb_site_update_11042` into the shared component layouts. It adds the `/fnr/first-nations-radio`, `/fnr/about`, `/fnr/sponsorship`, and `/fnr/contact` pages and FNR navigation links. The update preserves populated page content and the existing FNR header logo. A blank FNR homepage receives the source app promotion, shared radio player, and existing TV/EPG player. The FNR editorial page uses the dynamic Watch Live television/EPG component rather than static schedule images. Updates `11043` and `11044` replace the prior image grid and add a site-scoped copy of the Watch Live component as the final component on the FNR radio page. Radio, TV and EPG endpoints continue to come from the FNB stream configuration. The protected member login page is not recreated as a local form.
 
 Update `fnb_site_update_11051` adds the sections that were still missing from `/fnr/first-nations-radio` (Spotify, station links, the Radio and Television Pro video, contact, sponsorship and disclaimer). `scripts/import-fnr-source.php` copies exact page text, images and audio from firstnationsradio.org; it previews by default and only replaces imported blocks that have never been edited. Run it with `./scripts/compose exec -T app vendor/bin/drush php:script /app/scripts/import-fnr-source.php`, then add `-- apply` to save. The app container needs internet access. Fresh installs run the update but not the script.
+
+## Background colours
+
+Pages, content blocks (components, pictures, videos), the site header and the site footer each have an optional **Background colour** select: White, Cream, Light grey, Sand, Sky blue and Ochre (dark text), or Black, Charcoal, Deep blue, Forest green and Rust red (white text). Leave it empty to keep the site colour scheme. A page's colour fills the whole page area; header and footer colours override the colour scheme chosen in the FNB Appearance settings. If a page has no colour of its own, the title strip under the header and the space above the footer follow the first and last blocks' colours. Technical details are in [AGENTS.md](AGENTS.md).
+
+## Maintenance scripts
+
+`scripts/audit-site.php` lists unused blocks and images without changing anything; `scripts/remove-unused-blocks.php` deletes blocks that nothing uses (preview by default, `-- apply` to delete; back up first). The `scripts/` folder is not in the container image, so copy a script in before running it; the commands are in [AGENTS.md](AGENTS.md#drush-scripts).
 
 ## Static delivery and deployment
 

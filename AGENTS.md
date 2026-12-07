@@ -30,7 +30,7 @@ If `APP_ENV` is not `local`, the database connection requires TLS with the RDS C
 | `web/sites/default/settings.php` | Environment-driven settings |
 | `config/static-publish.yml` | Non-secret static publishing settings (disabled by default) |
 | `docker/` | Apache vhost (includes TV stream proxy), `healthz.php` |
-| `scripts/`, `*.sh` | Runtime, backup, restore, rebuild and packaging tools |
+| `scripts/`, `*.sh` | Runtime, backup, restore, rebuild and packaging tools. Also `import-fnr-source.php`, `audit-site.php`, `remove-unused-blocks.php` (Drush scripts, see Commands) |
 | `build/` | Core and image provenance, lock hash |
 | `deploy/static/` | Example IAM, CloudFront and credential files |
 | `docs/` | `source-inventory.md` (page inventory); `DEPLOYMENT.md` (local S3 publishing only; other deployment not written) |
@@ -55,6 +55,23 @@ To update a running local site from `main`: back up, `git pull --ff-only`, `./st
 
 Always use `./scripts/compose` rather than bare `docker compose` (it supplies the env file).
 
+### Drush scripts
+
+`scripts/` is **not** inside the image, so `drush php:script scripts/NAME.php` finds nothing. Copy the script in, then run it from `/tmp`:
+
+```sh
+./scripts/compose exec -T app sh -c 'cat > /tmp/NAME.php' < scripts/NAME.php
+./scripts/compose exec app vendor/bin/drush php:script /tmp/NAME.php
+```
+
+| Script | Purpose |
+| --- | --- |
+| `audit-site.php` | Read-only list of unused blocks, single-block wrappers and unreferenced theme images |
+| `remove-unused-blocks.php` | Deletes blocks that no page, block or revision uses. Preview by default; `-- apply` deletes. Back up first |
+| `import-fnr-source.php` | Copies text, images and audio from firstnationsradio.org. Preview by default; `-- apply` saves |
+
+`drush updatedb` prints `The directory /app/config/sync/ does not exist`. This is expected (there is no `config/sync/`) and does not stop updates.
+
 ### Checks available without a running site
 
 ```sh
@@ -77,6 +94,8 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 ## Working with the site owner's running site
 
 - `localhost:8080` is on the user's computer. A cloud or sandboxed agent cannot reach it; give commands to run and ask for the output.
+- The Compose service is called `app` (not `php`), so use `./scripts/compose exec app vendor/bin/drush ...`.
+- A cloud agent cannot delete GitHub branches; give the user `git push origin --delete BRANCH` and `git fetch --prune`.
 - Give long commands as single lines; wrapped commands have been run with arguments missing.
 - The user's `config/static-publish.yml` holds local destination settings that differ from the repository. Do not commit them or overwrite them.
 
@@ -91,7 +110,7 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 6. Grant `site_editor` any new permission it needs.
 7. Rebuild, then run `updatedb`. Test on both an upgraded copy and a fresh install.
 
-Note: fresh install runs the base install steps, `install_header`, then `8021`–`8050`. It does **not** call `8001`–`8020`, so some homepage restructuring done there (for example `8014`) may be absent on a fresh install. Do not assume fresh and upgraded sites have identical content.
+Note: fresh install runs the base install steps, `install_header`, then `8021`–`8055`. It does **not** call `8001`–`8020`, so some homepage restructuring done there (for example `8014`) may be absent on a fresh install. Do not assume fresh and upgraded sites have identical content.
 
 ### If you add a component bundle
 Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the `site_editorial` workflow; `site_editor` permissions; the bundle lists in `site_content_form_alter()` and the moderation widget alter in `site_content.module`; `ComponentRenderer::build()`; and the templates and CSS. `site_content_update_8021` and `8034` are examples (not necessarily complete for every item).
@@ -112,10 +131,6 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 - `fnb_site_update_11049` points the FNR First Nations Radio header link to `/fnr/first-nations-radio` and refreshes the unchanged imported page from the public source using existing components. It skips the content replacement if the imported component list has editorial changes.
 - `fnb_site_update_11050` converts the FNR broadcaster profile to the shared photo-and-text component with the image on the left. `site_content_update_8051` adds site scoping to photo components.
 - `fnb_site_update_11051` adds missing source sections to the FNR radio page and allows `<audio>` in `fnb_editorial`. `scripts/import-fnr-source.php` fetches exact text and media from firstnationsradio.org (preview unless passed `apply`).
-- `site_content_update_8052` adds the **Background colour** field (white, black, cream) to content blocks; the `bg-white` and `bg-black` classes in rich text also work.
-- `site_content_update_8053` adds the Background colour field to the shared footer; the header and footer apply it with `site-tone--*` classes that override the site colour scheme.
-- `site_content_update_8054` adds the Background colour field to pages, picture blocks and video blocks; a page's colour is applied to `<main>` as `site-main--tone-*`.
-- `site_content_update_8055` widens the Background colour list. To add a colour: add it to that list (new update hook), then add matching `.sc-component--tone-*`, `.site-tone--*` and `.site-main--tone-*` rules in `site.css`.
 - `fnb_site_update_11052` points FNR header and footer About, Sponsorship and Contact links at the FNR nodes.
 - The outbound site path processor must stay below priority 300 so core applies path aliases before the site prefix is added. The inbound processor resolves the FNR and Darwin FM pages that share names with FNB pages.
 - The `field_site_id` labels and FNR/Darwin FM chrome titles come from `fnb_site.settings:sites`; keep that config as the source for display names.
@@ -126,6 +141,14 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 - Headers and footers are shared blocks found through `site_content.header_ids`/`footer_ids` by site, with `header_id`/`footer_id` as the FNB fallback. `fnb_site.site_page_ids.<site>` identifies the FNR and Darwin FM home pages. `showreel_id` and `watch_live_id` identify special pages. Do not hard-code entity IDs.
 - Component labels ending in ` — page layout` have special handling (no edit pencil).
 - Older update hooks match content by page title, label or text. Renaming content does not re-run them.
+
+### If you change the Background colour option
+- `field_sc_tone` (label **Background colour**) is a list field on `site_component`, `site_photo`, `site_youtube`, `site_footer` and the `fnb_page` node. Hooks: `site_content_update_8052` (blocks), `8053` (footer), `8054` (photo, video, pages), `8055` (the full colour list). Block and node storage are separate, so a list change must update both (see `8055`).
+- Eleven colours: white, cream, grey, sand, sky, ochre (dark text) and black, charcoal, ocean, forest, rust (white text). Keys are the CSS class suffixes.
+- Applied as `sc-component--tone-*` on blocks (`site-content-component.html.twig`), `site-tone--*` on the header and footer (they override the `site-palette--*` colour scheme via `--site-chrome-*` variables), and `site-main--tone-*` on `<main>` for a page (`page.html.twig`, set in `site_content_preprocess_page()`).
+- The field is hidden from view displays; it only drives classes. An empty value changes nothing.
+- When a page has no page-level colour, the page-title ribbon takes the first block's colour and the space above the footer takes the last block's (`:has()` rules at the end of `site.css`). A page-level colour wins.
+- To add a colour: add it to the list in a new update hook (update both storages), then add matching rules for the three class families in `site.css`. Rich-text `bg-white` and `bg-black` classes also still work.
 
 ### If you change styles or front-end behaviour
 - Site CSS is `web/themes/custom/fnb/css/site.css`; many rules are minified on long lines, and later rules override earlier ones. Search the whole file for a selector before adding one.
