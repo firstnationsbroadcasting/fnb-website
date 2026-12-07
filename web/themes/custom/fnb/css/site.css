@@ -481,3 +481,14 @@ body:has(.site-main.site-palette--dark) .eyebrow{color:var(--site-eyebrow)}
   background: transparent;
   border-top: 0;
 }
+
+/* Header and footer "Background colour" choices override the site colour scheme. */
+.site-header.site-tone--white, .site-footer.site-tone--white {
+  --site-chrome-background:#fff;--site-chrome-foreground:#111;--site-chrome-link:#262626;--site-chrome-hover:#8b351d;--site-chrome-muted:#444;--site-chrome-border:#bbb;
+}
+.site-header.site-tone--cream, .site-footer.site-tone--cream {
+  --site-chrome-background:#e8e1d4;--site-chrome-foreground:#28241f;--site-chrome-link:#28241f;--site-chrome-hover:#8b351d;--site-chrome-muted:#514b43;--site-chrome-border:#aaa196;
+}
+.site-header.site-tone--black, .site-footer.site-tone--black {
+  --site-chrome-background:#000;--site-chrome-foreground:#fff;--site-chrome-link:#fff;--site-chrome-hover:#e2b855;--site-chrome-muted:#ddd;--site-chrome-border:#777;
+}

@@ -59,6 +59,7 @@ function site_content_install(): void {
   site_content_update_8050();
   site_content_update_8051();
   site_content_update_8052();
+  site_content_update_8053();
   fnb_site_ensure_news_page();
   fnb_site_initialize_editorial_sites();
   fnb_site_install_darwinfm_content();
@@ -387,6 +388,21 @@ function site_content_update_8052(): void {
   \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_component')
     ->setComponent('field_sc_tone', ['type' => 'options_select', 'weight' => 3])->save();
   \Drupal::service('entity_display.repository')->getViewDisplay('block_content', 'site_component')
+    ->removeComponent('field_sc_tone')->save();
+}
+
+/** Let the shared footer use the Background colour option too. */
+function site_content_update_8053(): void {
+  site_content_add_field('block_content', 'site_footer', 'field_sc_tone', 'list_string', 'Background colour', [
+    'white' => 'White',
+    'black' => 'Black, with white text',
+    'cream' => 'Cream',
+  ], 1);
+  FieldConfig::loadByName('block_content', 'site_footer', 'field_sc_tone')
+    ->setDescription('Leave empty to use the site colour scheme.')->save();
+  \Drupal::service('entity_display.repository')->getFormDisplay('block_content', 'site_footer')
+    ->setComponent('field_sc_tone', ['type' => 'options_select', 'weight' => 7])->save();
+  \Drupal::service('entity_display.repository')->getViewDisplay('block_content', 'site_footer')
     ->removeComponent('field_sc_tone')->save();
 }
 
