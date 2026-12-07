@@ -83,7 +83,7 @@ Sandboxed agents may be unable to pull the pinned images or Composer packages; c
 ## Conditional specifications
 
 ### If you change fields, bundles, layouts, roles, workflow or editor settings (`site_content`)
-1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8054`, so next is `8055`).
+1. Add the next `site_content_update_NNNN()` to `site_content.install` (latest is `8055`, so next is `8056`).
 2. **Also call it from `site_content_install()`**, which lists update functions explicitly. Otherwise fresh installs miss the change.
 3. Make it idempotent. Use `site_content_add_field()` for new fields.
 4. Preserve translations and revisions. Save content changes as new revisions, and use a transaction for multi-entity changes.
@@ -115,6 +115,7 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 - `site_content_update_8052` adds the **Background colour** field (white, black, cream) to content blocks; the `bg-white` and `bg-black` classes in rich text also work.
 - `site_content_update_8053` adds the Background colour field to the shared footer; the header and footer apply it with `site-tone--*` classes that override the site colour scheme.
 - `site_content_update_8054` adds the Background colour field to pages, picture blocks and video blocks; a page's colour is applied to `<main>` as `site-main--tone-*`.
+- `site_content_update_8055` widens the Background colour list. To add a colour: add it to that list (new update hook), then add matching `.sc-component--tone-*`, `.site-tone--*` and `.site-main--tone-*` rules in `site.css`.
 - `fnb_site_update_11052` points FNR header and footer About, Sponsorship and Contact links at the FNR nodes.
 - The outbound site path processor must stay below priority 300 so core applies path aliases before the site prefix is added. The inbound processor resolves the FNR and Darwin FM pages that share names with FNB pages.
 - The `field_site_id` labels and FNR/Darwin FM chrome titles come from `fnb_site.settings:sites`; keep that config as the source for display names.

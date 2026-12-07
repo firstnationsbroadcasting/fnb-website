@@ -61,6 +61,7 @@ function site_content_install(): void {
   site_content_update_8052();
   site_content_update_8053();
   site_content_update_8054();
+  site_content_update_8055();
   fnb_site_ensure_news_page();
   fnb_site_initialize_editorial_sites();
   fnb_site_install_darwinfm_content();
@@ -417,6 +418,27 @@ function site_content_update_8054(): void {
       ->setDescription($type === 'node' ? 'Colours the whole page behind its content. Leave empty to use the site colour scheme.' : 'Leave empty to keep the page background.')->save();
     $repo->getFormDisplay($type, $bundle)->setComponent('field_sc_tone', ['type' => 'options_select', 'weight' => $weight])->save();
     $repo->getViewDisplay($type, $bundle)->removeComponent('field_sc_tone')->save();
+  }
+}
+
+/** Offer more background colours for pages, blocks, headers and footers. */
+function site_content_update_8055(): void {
+  $options = [
+    'white' => 'White',
+    'cream' => 'Cream',
+    'grey' => 'Light grey',
+    'sand' => 'Sand',
+    'sky' => 'Sky blue',
+    'ochre' => 'Ochre',
+    'black' => 'Black, with white text',
+    'charcoal' => 'Charcoal, with white text',
+    'ocean' => 'Deep blue, with white text',
+    'forest' => 'Forest green, with white text',
+    'rust' => 'Rust red, with white text',
+  ];
+  foreach (['block_content', 'node'] as $entity_type) {
+    $storage = FieldStorageConfig::loadByName($entity_type, 'field_sc_tone');
+    if ($storage) $storage->setSetting('allowed_values', $options)->save();
   }
 }
 
