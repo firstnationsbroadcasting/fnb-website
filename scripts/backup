@@ -20,7 +20,7 @@ $DRUSH php:eval 'echo \Drupal::service("settings")->get("hash_salt");' > "$OUT/h
 chmod 600 "$OUT/hash_salt" "$OUT/database.sql.gz"
 # Authored code and pinned image/dependency metadata; generated archives are omitted.
 # .gitignore is checkout-only and is not required in images or portable backups.
-tar --exclude="*/__pycache__" --exclude="*.pyc" --exclude="build/dependencies" --exclude="docker/rds-global-bundle.pem" --exclude="docker/.rds-ca.*" -czf "$OUT/site-code.tar.gz" composer.json composer.lock build config web/modules/custom web/themes/custom web/sites/default/settings.php scripts docker backup.sh restore.sh start.sh startup-site.sh shutdown-site.sh compose.yaml README.md Dockerfile .dockerignore docs deploy
+tar --exclude="*/__pycache__" --exclude="*.pyc" --exclude="build/dependencies" --exclude="docker/rds-global-bundle.pem" --exclude="docker/.rds-ca.*" -czf "$OUT/site-code.tar.gz" composer.json composer.lock build config web/modules/custom web/themes/custom web/sites/default/settings.php scripts docker backup.sh restore.sh start.sh startup-site.sh shutdown-site.sh compose.yaml Dockerfile .dockerignore
 cp build/provenance.json "$OUT/provenance.json"
 (cd "$OUT" && sha256sum config-export.tar.gz database.sql.gz public-files.tar.gz private-files.tar.gz hash_salt site-code.tar.gz provenance.json > SHA256SUMS)
 echo "Backup complete: $OUT"

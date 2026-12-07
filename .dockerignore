@@ -20,3 +20,9 @@ build/dependencies
 
 **/__pycache__
 **/*.pyc
+
+# Documentation and deployment examples live in Git, not in the runtime image.
+README.md
+AGENTS.md
+docs
+deploy

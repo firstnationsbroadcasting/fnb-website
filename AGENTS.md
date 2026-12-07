@@ -203,6 +203,7 @@ Follow `docs/DEPLOYMENT.md`. In short:
 - Add contributed modules with Composer, never by committing them.
 
 ### If you add or rename a top-level file or directory
+The image deliberately excludes `README.md`, `AGENTS.md`, `docs/` and `deploy/` (also listed in `.dockerignore`); they live in Git only and are not part of `backup.sh` archives. Do not add them back to the `Dockerfile` or the `tar` list.
 Update every relevant list: `Dockerfile` `COPY`/`chmod`, the `tar` list in `scripts/backup`, `CODE` in `scripts/make-zip.py`, and `.gitignore` / `.dockerignore`.
 
 ### If you deploy or restart non-local environments
