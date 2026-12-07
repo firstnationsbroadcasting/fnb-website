@@ -444,3 +444,13 @@ body:has(.site-main.site-palette--dark) .eyebrow{color:var(--site-eyebrow)}
   font: 700 var(--player-title-size)/1.3 'DM Sans', Arial, sans-serif;
 }
 .broadcast-player .p-subtitle { font-size: 1rem; }
+
+/* Add the class "bg-white" to a section in a block's text to give the whole block a white background. */
+.sc-component:has(.bg-white) {
+  background: #fff;
+  padding-inline: clamp(1.25rem, 5vw, 5rem);
+}
+.sc-component:has(.bg-white) :is(.bg-white, .broadcast-player) {
+  background: transparent;
+  border-top: 0;
+}
