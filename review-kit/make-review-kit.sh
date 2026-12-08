@@ -38,7 +38,9 @@ tar -xzf "$B/public-files.tar.gz" -C "$OUT/files"
 
 echo "4/5 Building the image for Windows and Mac"
 if [ "$PUSH" = 1 ]; then
-  docker buildx build --platform linux/amd64,linux/arm64 -t "$IMAGE" --push .
+  # The default Docker driver cannot build for two platforms; use a container builder.
+  docker buildx inspect fnb-review >/dev/null 2>&1 || docker buildx create --name fnb-review --driver docker-container >/dev/null
+  docker buildx build --builder fnb-review --platform linux/amd64,linux/arm64 -t "$IMAGE" --push .
 else
   echo "   (skipped: --no-push)"
 fi
