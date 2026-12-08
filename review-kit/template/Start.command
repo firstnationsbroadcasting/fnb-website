@@ -10,6 +10,6 @@ docker compose up -d --wait || { echo "The site did not start. Send a photo of t
 if [ ! -f .review-ready ]; then
   docker compose exec -T app vendor/bin/drush user:password admin "review" >/dev/null && touch .review-ready
 fi
-open "http://localhost:8080/fnb"
-echo "Site is running at http://localhost:8080/fnb (also /fnr and /darwinfm). Log in as admin with password: review"
+open "http://localhost:8080"
+echo "Site is running at http://localhost:8080 (also /fnr and /darwinfm). Log in as admin with password: review"
 echo "You can close this window. Double-click Stop.command when you are finished."

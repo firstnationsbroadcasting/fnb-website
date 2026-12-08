@@ -16,7 +16,7 @@ if errorlevel 1 (
 if not exist .review-ready (
   docker compose exec -T app vendor/bin/drush user:password admin "review" >nul && echo ready> .review-ready
 )
-start http://localhost:8080/fnb
-echo Site is running at http://localhost:8080/fnb (also /fnr and /darwinfm). Log in as admin with password: review
+start http://localhost:8080
+echo Site is running at http://localhost:8080 (also /fnr and /darwinfm). Log in as admin with password: review
 echo You can close this window. Double-click Stop.bat when you are finished.
 pause
