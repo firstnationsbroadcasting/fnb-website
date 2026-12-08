@@ -14,7 +14,7 @@ EACH TIME YOU WANT TO REVIEW
 - Mac:     double-click Start.command
   (If a Mac says it cannot open it: right-click the file, choose Open, then Open.)
 
-The first start takes several minutes. Your browser then opens the site.
+The first start takes several minutes. Your browser then opens a page where you choose a site.
   Sites:  http://localhost:8080   (also /fnr and /darwinfm)
   Log in: http://localhost:8080/user/login   user: admin   password: review
 

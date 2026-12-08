@@ -40,7 +40,17 @@ Pages, content blocks (components, pictures, videos), the site header and the si
 
 ## Review copy for non-technical reviewers
 
-`review-kit/make-review-kit.sh` packages a backup and the site image into one zip. Reviewers install Docker Desktop, unzip, and double-click Start.bat (Windows) or Start.command (Mac). See [AGENTS.md](AGENTS.md) for how it is built.
+`review-kit/make-review-kit.sh` packages a backup and the site image into one zip. Reviewers install Docker Desktop, unzip, and double-click Start.bat (Windows) or Start.command (Mac). The browser opens http://localhost:8080, a page for choosing between the three sites.
+
+On your own computer, with Docker running, build the kit from a backup:
+
+```
+review-kit/make-review-kit.sh BACKUP.tar.gz
+```
+
+This pushes the image to `ghcr.io/firstnationsbroadcasting/fnb-website:review` and writes `dist/fnb-review-kit.zip`. Log in first with `docker login ghcr.io -u YOUR_GITHUB_USER`, using a classic personal access token with `write:packages` as the password. Reviewers must be able to pull the image: a private package also needs access granted to them and a `docker login ghcr.io` on their computer.
+
+To remake the zip without rebuilding or pushing the image, add the tag and `--no-push` (`review-kit/make-review-kit.sh BACKUP.tar.gz review --no-push`). The image with that tag must already be on `ghcr.io`.
 
 ## Static delivery and deployment
 
