@@ -1,0 +1,44 @@
+# Review copy of the First Nations Broadcasting sites. Started by Start.bat / Start.command.
+services:
+  db:
+    image: mariadb:11.4.13@sha256:1292844148b311e4ed4300022a996d39083f415a963e970cf47cad1b3b18e3a6
+    environment:
+      MARIADB_DATABASE: site
+      MARIADB_USER: site
+      MARIADB_PASSWORD: review-db-password
+      MARIADB_ROOT_PASSWORD: review-root-password
+    volumes:
+      - database:/var/lib/mysql
+      - ./database/init.sql.gz:/docker-entrypoint-initdb.d/init.sql.gz:ro
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+  app:
+    image: __IMAGE__
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      DB_HOST: db
+      DB_NAME: site
+      DB_USER: site
+      DB_PASSWORD: review-db-password
+      DRUPAL_HASH_SALT: __SALT__
+      DRUPAL_TRUSTED_HOSTS: localhost,127.0.0.1
+      DRUPAL_PRIVATE_PATH: /var/drupal/private
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./files:/app/web/sites/default/files
+      - private:/var/drupal/private
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://localhost:8080/healthz.php]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+volumes:
+  database:
+  private:

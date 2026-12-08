@@ -169,6 +169,11 @@ Also update: `target_bundles` on `field_site_sections` and `field_sc_items`; the
 - Player HTML and JavaScript are output raw. Keep those fields restricted to `administer site configuration` (`site_content_entity_field_access()`).
 - Scripts load from jsDelivr at floating versions (`@1`, `@1.19`), so upstream releases can change behaviour.
 
+### If you change how the site is distributed for review
+- `review-kit/make-review-kit.sh BACKUP [TAG] [--no-push]` builds a multi-arch (Windows and Apple Silicon/Intel Mac) image to `ghcr.io/firstnationsbroadcasting/fnb-website:TAG`, scrubs accounts and emails from a copy of the backup database, and writes `dist/fnb-review-kit.zip` (compose file, database, files, Start/Stop scripts, guide). Reviewers install only Docker Desktop.
+- The kit's admin password is set to `review` on first start; other accounts are blocked. Keep `review-kit/template/` in step with `compose.yaml` environment settings (it is a separate, simplified copy without the publisher).
+- Start scripts open http://localhost:8080. The owner reported the kit working on 8 December 2026, before that address change. The image visibility (public or private) is set on GitHub.
+
 ### If you are asked to publish to S3 or debug a publish
 Follow `docs/DEPLOYMENT.md`. In short:
 - `site.source_url` must be `http://app:8080` and `source_host` `localhost`. Inside the publisher, `localhost` is the publisher itself.
